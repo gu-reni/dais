@@ -1,0 +1,25 @@
+# 编译产物
+gateway/build/
+*.o
+*.obj
+*.exe
+*.out
+
+# CMake 生成文件
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+
+# 日志
+*.log
+/tmp/
+
+# 编辑器/系统文件
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# 敏感配置文件（如有本地真实配置，勿提交）
+*.local.json

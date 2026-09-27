@@ -1,0 +1,15 @@
+[Unit]
+Description=Chat Room Gateway Service
+After=network.target redis.service
+
+[Service]
+Type=simple
+# 替换 <部署路径> 为实际项目根目录
+WorkingDirectory=<部署路径>/dais
+ExecStart=<部署路径>/dais/gateway/build/gateway <部署路径>/dais/gateway/config.json
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target

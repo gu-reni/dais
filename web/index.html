@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Room</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f0f2f5;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 200px;
+            background-color: #fff;
+            border-right: 1px solid #e0e0e0;
+            padding: 10px;
+            overflow-y: auto;
+        }
+
+        .sidebar h3 {
+            margin-bottom: 10px;
+            color: #333;
+            font-size: 16px;
+        }
+
+        .user-list {
+            list-style: none;
+        }
+
+        .user-list li {
+            padding: 8px;
+            border-radius: 4px;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+
+        .chat-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-header {
+            background-color: #1890ff;
+            color: white;
+            padding: 10px;
+            text-align: center;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background-color: #fafafa;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            max-width: 80%;
+        }
+
+        .message-content {
+            padding: 10px;
+            border-radius: 10px;
+            word-wrap: break-word;
+        }
+
+        .message.sent .message-content {
+            background-color: #e6f7ff;
+            margin-left: auto;
+            border-top-right-radius: 0;
+        }
+
+        .message.received .message-content {
+            background-color: white;
+            border: 1px solid #e0e0e0;
+            border-top-left-radius: 0;
+        }
+
+        .message.system .message-content {
+            background-color: #f5f5f5;
+            color: #666;
+            font-style: italic;
+            text-align: center;
+            max-width: 100%;
+        }
+
+        .message-info {
+            font-size: 12px;
+            color: #999;
+            margin-top: 5px;
+        }
+
+        .message.sent .message-info {
+            text-align: right;
+        }
+
+        .chat-input {
+            display: flex;
+            padding: 10px;
+            background-color: white;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .chat-input input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 20px;
+            margin-right: 10px;
+            outline: none;
+        }
+
+        .chat-input button {
+            padding: 0 20px;
+            background-color: #1890ff;
+            color: white;
+            border: none;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .chat-input button:hover {
+            background-color: #40a9ff;
+        }
+
+        .login-form {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            z-index: 1000;
+        }
+
+        .login-form h2 {
+            margin-bottom: 20px;
+            text-align: center;
+            color: #333;
+        }
+
+        .login-form input {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: 5px;
+            outline: none;
+        }
+
+        .login-form button {
+            width: 100%;
+            padding: 10px;
+            background-color: #1890ff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .login-form button:hover {
+            background-color: #40a9ff;
+        }
+
+        .overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 999;
+        }
+
+        @media (max-width: 768px) {
+            .sidebar {
+                width: 150px;
+            }
+
+            .chat-messages {
+                padding: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="overlay" id="overlay"></div>
+    <div class="login-form" id="loginForm">
+            <h2>加入聊天室</h2>
+            <input type="text" id="nicknameInput" placeholder="请输入昵称" maxlength="20">
+            <button onclick="joinChat()">加入</button>
+        </div>
+
+    <div class="container" id="chatContainer" style="display: none;">
+        <div class="sidebar">
+            <h3>在线用户</h3>
+            <ul class="user-list" id="userList"></ul>
+        </div>
+        <div class="chat-container">
+            <div class="chat-header">
+                聊天室
+            </div>
+            <div class="chat-messages" id="chatMessages">
+            </div>
+            <div class="chat-input">
+                <input type="text" id="messageInput" placeholder="输入消息..." maxlength="4096">
+                <button onclick="sendMessage()">发送</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let nickname = '';
+        let pingInterval = null;
+
+        function joinChat() {
+            const input = document.getElementById('nicknameInput');
+            nickname = input.value.trim();
+            if (!nickname) {
+                alert('请输入昵称');
+                return;
+            }
+
+            // 连接 WebSocket
+            ws = new WebSocket('ws://' + window.location.hostname + ':8088/ws');
+
+            ws.onopen = function() {
+                console.log('WebSocket connected');
+                // 发送 join 消息
+                ws.send(JSON.stringify({ type: 'join', nickname: nickname }));
+            };
+
+            ws.onmessage = function(event) {
+                const message = JSON.parse(event.data);
+                handleMessage(message);
+            };
+
+            ws.onclose = function() {
+                console.log('WebSocket disconnected');
+                clearInterval(pingInterval);
+                showLoginForm();
+                addSystemMessage('连接已断开，请重新连接。');
+            };
+
+            ws.onerror = function(error) {
+                console.error('WebSocket error:', error);
+                showLoginForm();
+                addSystemMessage('连接错误，请重试。');
+            };
+
+            // 开始发送 ping
+            startPing();
+
+            // 隐藏登录表单
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('loginForm').style.display = 'none';
+            document.getElementById('chatContainer').style.display = 'flex';
+        }
+
+        function handleMessage(message) {
+            switch (message.type) {
+                case 'welcome':
+                    updateUserList(message.online_users);
+                    addSystemMessage('欢迎来到聊天室，' + nickname + '！');
+                    break;
+                case 'message':
+                    addMessage(message.nickname, message.content, message.time, message.nickname === nickname);
+                    break;
+                case 'user_join':
+                    updateUserList(message.online_users);
+                    addSystemMessage(message.nickname + ' 加入了聊天室。');
+                    break;
+                case 'user_leave':
+                    updateUserList(message.online_users);
+                    addSystemMessage(message.nickname + ' 离开了聊天室。');
+                    break;
+                case 'offline_messages':
+                    if (message.messages && message.messages.length > 0) {
+                        addSystemMessage('You have ' + message.messages.length + ' offline messages.');
+                        message.messages.forEach(msg => {
+                            addMessage(msg.from, msg.content, msg.time, false);
+                        });
+                    }
+                    break;
+                case 'pong':
+                    // 收到 pong 响应，无需处理
+                    break;
+                case 'error':
+                    alert('Error: ' + message.msg);
+                    showLoginForm();
+                    break;
+            }
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const content = input.value.trim();
+            if (!content) return;
+
+            ws.send(JSON.stringify({ type: 'chat', content: content }));
+            input.value = '';
+        }
+
+        function addMessage(sender, content, time, isSent) {
+            const messagesContainer = document.getElementById('chatMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message ' + (isSent ? 'sent' : 'received');
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+            contentDiv.textContent = content;
+            
+            const infoDiv = document.createElement('div');
+            infoDiv.className = 'message-info';
+            infoDiv.textContent = sender + ' · ' + time;
+            
+            messageDiv.appendChild(contentDiv);
+            messageDiv.appendChild(infoDiv);
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        function addSystemMessage(content) {
+            const messagesContainer = document.getElementById('chatMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message system';
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+            contentDiv.textContent = content;
+            
+            messageDiv.appendChild(contentDiv);
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        function updateUserList(users) {
+            const userList = document.getElementById('userList');
+            userList.innerHTML = '';
+            users.forEach(user => {
+                const li = document.createElement('li');
+                li.textContent = user;
+                if (user === nickname) {
+                    li.style.backgroundColor = '#e6f7ff';
+                    li.style.fontWeight = 'bold';
+                }
+                userList.appendChild(li);
+            });
+        }
+
+        function startPing() {
+            pingInterval = setInterval(() => {
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: 'ping' }));
+                }
+            }, 30000); // 每 30 秒发送一次 ping
+        }
+
+        function showLoginForm() {
+            document.getElementById('overlay').style.display = 'block';
+            document.getElementById('loginForm').style.display = 'block';
+            document.getElementById('chatContainer').style.display = 'none';
+        }
+
+        // 回车键发送消息
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // 回车键提交昵称
+        document.getElementById('nicknameInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                joinChat();
+            }
+        });
+    </script>
+</body>
+</html>
