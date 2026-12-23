@@ -1,193 +1,116 @@
 #include "RedisClient.h"
 #include <hiredis/hiredis.h>
-#include <iostream>
-#include <cstring>
-#include <nlohmann/json.hpp>
+#include <memory>
+#include <random>
+#include <stdexcept>
 
-using json = nlohmann::json;
+namespace {
+using Reply = std::unique_ptr<redisReply, decltype(&freeReplyObject)>;
+// 只在一个事件线程中访问连接。存储不可用时由服务管理器重启并重新连接。
+template<class... Args>
+Reply call(void* ctx, const char* fmt, Args... args) {
+    Reply r(static_cast<redisReply*>(redisCommand(static_cast<redisContext*>(ctx),
+                                                   fmt, args...)), freeReplyObject);
+    if (!r || r->type == REDIS_REPLY_ERROR) throw std::runtime_error("Redis command failed");
+    return r;
+}
+}
 
-/**
- * 构造函数
- * @param host Redis 服务器地址
- * @param port Redis 服务器端口
- */
 RedisClient::RedisClient(const std::string& host, int port)
-    : host_(host), port_(port), context_(nullptr) {
-}
-
-/**
- * 析构函数
- */
-RedisClient::~RedisClient() {
-    disconnect();
-}
-
-/**
- * 连接到 Redis 服务器
- * @return 是否连接成功
- */
+    : host_(host), owner_(std::to_string(std::random_device{}()) + "-" +
+                         std::to_string(std::random_device{}())), port_(port), context_(nullptr) {}
+RedisClient::~RedisClient() { disconnect(); }
 bool RedisClient::connect() {
-    context_ = redisConnect(host_.c_str(), port_);
-    if (context_ == nullptr || ((redisContext*)context_)->err) {
-        if (context_) {
-            std::cerr << "Redis connection error: " << ((redisContext*)context_)->errstr << std::endl;
-            redisFree((redisContext*)context_);
-            context_ = nullptr;
-        } else {
-            std::cerr << "Redis connection error: can't allocate context" << std::endl;
-        }
-        return false;
-    }
-    std::cout << "Connected to Redis server" << std::endl;
-    return true;
+    timeval timeout{1, 0};
+    auto* ctx = redisConnectWithTimeout(host_.c_str(), port_, timeout);
+    context_ = ctx;
+    return ctx && !ctx->err && redisSetTimeout(ctx, timeout) == REDIS_OK;
 }
-
-/**
- * 断开与 Redis 服务器的连接
- */
 void RedisClient::disconnect() {
-    if (context_) {
-        redisFree((redisContext*)context_);
-        context_ = nullptr;
-    }
+    if (context_) redisFree(static_cast<redisContext*>(context_));
+    context_ = nullptr;
 }
 
-/**
- * 添加在线用户
- * @param nickname 用户昵称
- * @param fd 文件描述符
- * @return 是否添加成功
- */
-bool RedisClient::add_online_user(const std::string& nickname, int fd) {
-    redisContext* ctx = (redisContext*)context_;
-    if (!ctx) return false;
-
-    // 添加到在线集合
-    redisReply* reply = (redisReply*)redisCommand(ctx, "SADD online_set %s", nickname.c_str());
-    if (!reply) return false;
-    freeReplyObject(reply);
-
-    // 设置昵称到文件描述符的映射
-    reply = (redisReply*)redisCommand(ctx, "SET online:%s %d", nickname.c_str(), fd);
-    if (!reply) return false;
-    freeReplyObject(reply);
-
-    return true;
+// 原子抢占昵称。每个网关进程独有 owner，旧进程无法移除新租约。
+bool RedisClient::claim(const std::string& name) {
+    const char* lua = R"(
+        redis.replicate_commands()
+        local t = tonumber(redis.call('TIME')[1])
+        redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', t)
+        if redis.call('ZCARD', KEYS[1]) >= 128 then return 0 end
+        if not redis.call('SET',KEYS[2],ARGV[2],'NX','EX',30) then return 0 end
+        redis.call('ZADD',KEYS[1],t+30,ARGV[1])
+        return 1
+    )";
+    return call(context_,"EVAL %s 2 dais:users dais:owner:%s %s %s", lua,
+                name.c_str(), name.c_str(), owner_.c_str())->integer == 1;
+}
+bool RedisClient::renew(const std::string& name) {
+    const char* lua = R"(
+        redis.replicate_commands()
+        if redis.call('GET',KEYS[2]) ~= ARGV[2] then return 0 end
+        redis.call('EXPIRE',KEYS[2],30)
+        redis.call('ZADD',KEYS[1],tonumber(redis.call('TIME')[1])+30,ARGV[1])
+        return 1
+    )";
+    return call(context_,"EVAL %s 2 dais:users dais:owner:%s %s %s",lua,
+                name.c_str(),name.c_str(),owner_.c_str())->integer == 1;
+}
+void RedisClient::release(const std::string& name) {
+    const char* lua = R"(
+        redis.replicate_commands()
+        if redis.call('GET',KEYS[2]) ~= ARGV[2] then return 0 end
+        redis.call('DEL',KEYS[2])
+        return redis.call('ZREM',KEYS[1],ARGV[1])
+    )";
+    call(context_,"EVAL %s 2 dais:users dais:owner:%s %s %s",lua,
+         name.c_str(),name.c_str(),owner_.c_str());
 }
 
-/**
- * 移除在线用户
- * @param nickname 用户昵称
- * @return 是否移除成功
- */
-bool RedisClient::remove_online_user(const std::string& nickname) {
-    redisContext* ctx = (redisContext*)context_;
-    if (!ctx) return false;
-
-    // 从在线集合中移除
-    redisReply* reply = (redisReply*)redisCommand(ctx, "SREM online_set %s", nickname.c_str());
-    if (!reply) return false;
-    freeReplyObject(reply);
-
-    // 删除昵称到文件描述符的映射
-    reply = (redisReply*)redisCommand(ctx, "DEL online:%s", nickname.c_str());
-    if (!reply) return false;
-    freeReplyObject(reply);
-
-    return true;
-}
-
-/**
- * 检查用户是否在线
- * @param nickname 用户昵称
- * @return 是否在线
- */
-bool RedisClient::is_user_online(const std::string& nickname) {
-    redisContext* ctx = (redisContext*)context_;
-    if (!ctx) return false;
-
-    redisReply* reply = (redisReply*)redisCommand(ctx, "SISMEMBER online_set %s", nickname.c_str());
-    if (!reply) return false;
-
-    bool is_online = (reply->type == REDIS_REPLY_INTEGER && reply->integer == 1);
-    freeReplyObject(reply);
-
-    return is_online;
-}
-
-/**
- * 获取所有在线用户
- * @return 在线用户集合
- */
 std::unordered_set<std::string> RedisClient::get_all_online_users() {
+    const char* lua = R"(
+        redis.replicate_commands()
+        redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',redis.call('TIME')[1])
+        return redis.call('ZRANGE',KEYS[1],0,-1)
+    )";
+    auto r = call(context_, "EVAL %s 1 dais:users", lua);
     std::unordered_set<std::string> users;
-    redisContext* ctx = (redisContext*)context_;
-    if (!ctx) return users;
-
-    redisReply* reply = (redisReply*)redisCommand(ctx, "SMEMBERS online_set");
-    if (!reply) return users;
-
-    if (reply->type == REDIS_REPLY_ARRAY) {
-        for (size_t i = 0; i < reply->elements; ++i) {
-            if (reply->element[i]->type == REDIS_REPLY_STRING) {
-                users.insert(reply->element[i]->str);
-            }
-        }
-    }
-
-    freeReplyObject(reply);
+    for (size_t i=0; i<r->elements; ++i) users.insert(r->element[i]->str);
     return users;
 }
 
-/**
- * 推送离线消息
- * @param nickname 用户昵称
- * @param message_json 消息 JSON 字符串
- * @return 是否推送成功
- */
-bool RedisClient::push_offline_message(const std::string& nickname, const std::string& message_json) {
-    redisContext* ctx = (redisContext*)context_;
-    if (!ctx) return false;
-
-    // 推送消息到队列
-    redisReply* reply = (redisReply*)redisCommand(ctx, "LPUSH offline:%s %s", 
-                                                nickname.c_str(), message_json.c_str());
-    if (!reply) return false;
-    freeReplyObject(reply);
-
-    // 设置过期时间（7天）
-    reply = (redisReply*)redisCommand(ctx, "EXPIRE offline:%s 604800", nickname.c_str());
-    if (!reply) return false;
-    freeReplyObject(reply);
-
-    return true;
+// 各网关独立消费同一条流。消息序号同时作为实时投递及离线恢复的位置。
+long long RedisClient::sequence() {
+    auto r = call(context_, "GET dais:seq");
+    return r->str ? std::stoll(r->str) : 0;
 }
-
-/**
- * 拉取离线消息
- * @param nickname 用户昵称
- * @return 离线消息列表
- */
-std::vector<std::string> RedisClient::pop_offline_messages(const std::string& nickname) {
-    std::vector<std::string> messages;
-    redisContext* ctx = (redisContext*)context_;
-    if (!ctx) return messages;
-
-    // 循环弹出所有消息
-    while (true) {
-        redisReply* reply = (redisReply*)redisCommand(ctx, "RPOP offline:%s", nickname.c_str());
-        if (!reply) break;
-
-        if (reply->type == REDIS_REPLY_STRING) {
-            messages.push_back(std::string(reply->str, reply->len));
-        } else {
-            freeReplyObject(reply);
-            break;
-        }
-        freeReplyObject(reply);
+bool RedisClient::publish(const std::string& name, const std::string& payload) {
+    const char* lua = R"(
+        redis.replicate_commands()
+        if redis.call('GET',KEYS[3]) ~= ARGV[1] then return 0 end
+        local id = redis.call('INCR',KEYS[1])
+        redis.call('XADD',KEYS[2],'MAXLEN',256,id..'-0','body',ARGV[2])
+        redis.call('EXPIRE',KEYS[2],604800)
+        return id
+    )";
+    return call(context_, "EVAL %s 3 dais:seq dais:stream dais:owner:%s %s %b",
+        lua, name.c_str(), owner_.c_str(), payload.data(), payload.size())->integer > 0;
+}
+std::vector<RedisClient::Entry> RedisClient::read_after(long long cursor, long long end) {
+    std::vector<Entry> entries;
+    if (end <= cursor) return entries;
+    auto r = call(context_, "XRANGE dais:stream %lld-0 %lld-0", cursor+1, end);
+    for (size_t i=0; i<r->elements; ++i) {
+        auto* item = r->element[i];
+        entries.emplace_back(std::stoll(item->element[0]->str),
+                             item->element[1]->element[1]->str);
     }
-
-    // 反转消息顺序，确保时间顺序正确
-    std::reverse(messages.begin(), messages.end());
-    return messages;
+    return entries;
+}
+void RedisClient::remember(const std::string& key, long long cursor) {
+    call(context_, "SET dais:cursor:%s %lld EX 604800", key.c_str(), cursor);
+}
+long long RedisClient::resume(const std::string& key, long long fallback) {
+    auto r = call(context_, "GET dais:cursor:%s", key.c_str());
+    return r->str ? std::stoll(r->str) : fallback;
 }

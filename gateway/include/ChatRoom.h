@@ -25,7 +25,8 @@ public:
      * @return 是否加入成功
      */
     bool handle_join(const std::string& nickname, int fd, 
-                    const std::function<void(int, const std::string&)>& send_callback);
+                    const std::function<void(int, const std::string&)>& send_callback,
+                    const std::string& resume = {});
 
     /**
      * 处理聊天消息
@@ -64,7 +65,14 @@ public:
      */
     std::optional<std::string> get_nickname(int fd);
 
+    using Send = std::function<void(int, const std::string&)>;
+    void sync(const Send& send);
 private:
+    std::string node_;
+    std::unordered_map<int, long long> delivered_;
+    std::unordered_set<std::string> members_;
+    long long tick_ = 0;
+    std::unordered_map<int, std::string> resume_;
     /**
      * 广播消息给所有在线用户
      * @param message 消息内容

@@ -8,7 +8,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -O2")
 
 # 包含头文件目录
-include_directories(include)
+set(CHAT_PAGE "${CMAKE_CURRENT_SOURCE_DIR}/../web/index.html")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CHAT_PAGE}")
+file(READ "${CHAT_PAGE}" CHAT_HTML)
+configure_file(web_page.h.in web_page.h @ONLY)
+include_directories(include "${CMAKE_CURRENT_BINARY_DIR}")
 
 # 查找依赖库
 find_package(OpenSSL REQUIRED)

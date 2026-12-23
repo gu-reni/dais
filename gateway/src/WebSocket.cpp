@@ -141,11 +141,16 @@ bool decode_frame(const std::vector<uint8_t>& data, std::string& out_message, si
     uint8_t first_byte = data[0];
     uint8_t second_byte = data[1];
 
+    // 浏览器文本帧和控制帧必须有掩码。网关只接受有限长度的帧。
+    if (!(second_byte & 0x80) || (second_byte & 0x7f) == 127) {
+        frame_size = data.size();
+        return false;
+    }
     bool fin = (first_byte & 0x80) != 0;
     uint8_t opcode = first_byte & 0x0F;
 
     // 只处理文本帧
-    if (opcode != 0x01) {
+    if (!fin || opcode != 0x01) {
         // 计算帧大小，以便从缓冲区中删除
         size_t payload_len = second_byte & 0x7F;
         size_t offset = 2;

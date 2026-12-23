@@ -1,404 +1,338 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Chat Room</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: Arial, sans-serif;
-            background-color: #f0f2f5;
-            height: 100vh;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .container {
-            display: flex;
-            flex: 1;
-            overflow: hidden;
-        }
-
-        .sidebar {
-            width: 200px;
-            background-color: #fff;
-            border-right: 1px solid #e0e0e0;
-            padding: 10px;
-            overflow-y: auto;
-        }
-
-        .sidebar h3 {
-            margin-bottom: 10px;
-            color: #333;
-            font-size: 16px;
-        }
-
-        .user-list {
-            list-style: none;
-        }
-
-        .user-list li {
-            padding: 8px;
-            border-radius: 4px;
-            margin-bottom: 5px;
-            font-size: 14px;
-        }
-
-        .chat-container {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .chat-header {
-            background-color: #1890ff;
-            color: white;
-            padding: 10px;
-            text-align: center;
-            font-size: 18px;
-            font-weight: bold;
-        }
-
-        .chat-messages {
-            flex: 1;
-            padding: 20px;
-            overflow-y: auto;
-            background-color: #fafafa;
-        }
-
-        .message {
-            margin-bottom: 15px;
-            max-width: 80%;
-        }
-
-        .message-content {
-            padding: 10px;
-            border-radius: 10px;
-            word-wrap: break-word;
-        }
-
-        .message.sent .message-content {
-            background-color: #e6f7ff;
-            margin-left: auto;
-            border-top-right-radius: 0;
-        }
-
-        .message.received .message-content {
-            background-color: white;
-            border: 1px solid #e0e0e0;
-            border-top-left-radius: 0;
-        }
-
-        .message.system .message-content {
-            background-color: #f5f5f5;
-            color: #666;
-            font-style: italic;
-            text-align: center;
-            max-width: 100%;
-        }
-
-        .message-info {
-            font-size: 12px;
-            color: #999;
-            margin-top: 5px;
-        }
-
-        .message.sent .message-info {
-            text-align: right;
-        }
-
-        .chat-input {
-            display: flex;
-            padding: 10px;
-            background-color: white;
-            border-top: 1px solid #e0e0e0;
-        }
-
-        .chat-input input {
-            flex: 1;
-            padding: 10px;
-            border: 1px solid #e0e0e0;
-            border-radius: 20px;
-            margin-right: 10px;
-            outline: none;
-        }
-
-        .chat-input button {
-            padding: 0 20px;
-            background-color: #1890ff;
-            color: white;
-            border: none;
-            border-radius: 20px;
-            cursor: pointer;
-            font-size: 14px;
-        }
-
-        .chat-input button:hover {
-            background-color: #40a9ff;
-        }
-
-        .login-form {
-            position: fixed;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            background-color: white;
-            padding: 30px;
-            border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-            z-index: 1000;
-        }
-
-        .login-form h2 {
-            margin-bottom: 20px;
-            text-align: center;
-            color: #333;
-        }
-
-        .login-form input {
-            width: 100%;
-            padding: 10px;
-            margin-bottom: 15px;
-            border: 1px solid #e0e0e0;
-            border-radius: 5px;
-            outline: none;
-        }
-
-        .login-form button {
-            width: 100%;
-            padding: 10px;
-            background-color: #1890ff;
-            color: white;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 14px;
-        }
-
-        .login-form button:hover {
-            background-color: #40a9ff;
-        }
-
-        .overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.5);
-            z-index: 999;
-        }
-
-        @media (max-width: 768px) {
-            .sidebar {
-                width: 150px;
-            }
-
-            .chat-messages {
-                padding: 10px;
-            }
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Dais · 公共聊天室</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;color:#1c2542;background:#eef1fb;--primary:#4c50dd;--grey:#62708b}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 20% 3%,#dde2ff,transparent 66%),radial-gradient(ellipse at 95% 100%,#d8f2f6,transparent 60%)}
+[hidden]{display:none!important}
+p,h1{margin:0}
+button,input{font:inherit;border:0;border-radius:11px;background:none;color:inherit;min-width:0}
+button,a{display:inline-flex;gap:8px;align-items:center;justify-content:center;cursor:pointer;font-weight:600;transition:color .18s,background .18s}
+button{color:white;background:var(--primary);padding:11px 20px}
+button:enabled:hover{background:#383ac3}
+button:disabled{opacity:.58;cursor:default}
+:focus-visible{outline:3px solid #8195ff;outline-offset:2px}
+main{width:min(1040px,93%);display:grid;grid-template-columns:46% 1fr;min-height:min(650px,91dvh);margin:4vh 0;background:white;border-radius:26px;overflow:hidden;box-shadow:0 30px 90px #2d326d19,0 4px 18px #202c6410}
+aside{position:relative;display:flex;flex-direction:column;background:radial-gradient(ellipse at 80% 0,#8485ff,transparent 62%),linear-gradient(154deg,#5559e7,#4244cf 75%,#3833b2);color:white;isolation:isolate;min-width:0}
+aside:before{content:"";position:absolute;inset:0;background:radial-gradient(#ffffff35 1px,transparent 1px) 0 0/22px 22px;mask-image:linear-gradient(#000,transparent);z-index:-1}
+.brand{display:flex;align-items:center;gap:10px;font-size:27px;font-weight:750;letter-spacing:-1.2px;padding:35px 40px 0}
+.poster{margin:auto 0;display:grid;place-items:center}.poster svg{width:99%;overflow:visible}
+.sidecopy{padding:0 40px 44px}.sidecopy b{font-size:22px;letter-spacing:1px}.sidecopy p{font-size:14px;margin-top:6px;color:#e1e5ff}
+section{display:flex;min-width:0;position:relative}
+.nav{position:absolute;right:36px;top:38px;color:var(--grey);text-decoration:none;font-size:13px;font-weight:500}.nav:hover{color:var(--primary)}
+#login{width:min(375px,80%);margin:auto;padding:88px 0 45px}
+.label{font:bold 12px Consolas,monospace;color:var(--primary);letter-spacing:1.4px}
+#login h1{font-size:36px;line-height:1.3;letter-spacing:-1.4px;margin:14px 0 8px}
+.sub,.privacy{color:var(--grey)}.privacy{display:flex;align-items:flex-start;gap:8px;font-size:12px;border-top:1px solid #e6e9f5;padding-top:20px}
+.privacy svg{flex:none;margin-top:2px}
+label{display:block;margin:36px 0 9px;font-size:14px;font-weight:600}
+.field,#compose{display:flex;align-items:center;gap:12px;padding:9px 11px;border-radius:14px;border:1px solid #d8ddee;background:#fafbff}
+input{padding:4px 0;flex:1}
+input:focus-visible{outline:0}
+.field:focus-within,#compose:focus-within{border-color:#7175ec;box-shadow:0 0 0 3px #8387ff21}
+#random{background:#ecedff;color:#4546ba;padding:9px}#random:hover,#panel:hover,#exit:hover{background:#dcdfff}
+#join{margin-top:18px;width:100%;min-height:52px;gap:14px;box-shadow:0 5px 12px #484bd426}
+#error{font-size:13px;color:#bc333b;margin:9px 0;min-height:22px}
+.avatar{display:grid;place-items:center;width:38px;height:38px;flex:none;background:#e1e8ff;color:#3d4fc9;border-radius:13px;font-weight:700;font-size:16px}
+#roster,#panel{display:none}
+.inchat section{height:100%;min-height:0}
+.inchat{grid-template-rows:minmax(0,1fr);grid-template-columns:245px 1fr;width:min(1140px,95%);height:min(810px,92dvh);min-height:0}
+.inchat aside{background:linear-gradient(158deg,#23294b,#171d39);padding:27px 22px;min-height:0}
+.inchat .brand{padding:0}
+.inchat .poster,.inchat .sidecopy,.inchat .nav{display:none}
+.inchat #roster{display:flex;min-height:0;flex:1;flex-direction:column}
+.channel{margin:32px 0 25px;padding:10px 14px;background:#454cc0;border-radius:11px}
+.members{display:flex;align-items:center;gap:9px;font-size:13px;color:#bec6ea}
+#people{margin:13px 0;overflow:auto}
+.person{display:flex;gap:11px;align-items:center;padding:8px 0;overflow-wrap:anywhere;font-size:14px}
+.person:after{content:"";height:7px;width:7px;flex:none;background:#60e6c6;border-radius:50%;margin-left:auto}
+.note{margin-top:auto;padding-top:20px;border-top:1px solid #ffffff28;color:#bec6ea;font-size:13px}
+#room{width:100%;display:flex;flex-direction:column;background:#fcfdff}
+header{display:flex;align-items:center;gap:10px;padding:19px 28px;background:white;border-bottom:1px solid #eaedf6}
+header>div{min-width:0;margin-right:auto}header h1{font-size:21px;line-height:1.5}
+#exit,#panel{background:#f0f2fa;color:#455274;padding:8px 14px;flex:none;font-size:14px}
+#status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+#status:before{content:"";display:inline-block;border-radius:100%;width:7px;height:7px;margin-right:7px;background:#19ad89}
+#feed{flex:1;overflow:auto;overscroll-behavior:contain;padding:24px 28px;scrollbar-width:thin;outline-offset:-3px}
+#feed>small{display:block;text-align:center;font-size:12px;color:#6c7b96;margin:6px auto 18px;overflow-wrap:anywhere}
+article{display:flex;gap:12px;align-items:flex-start;margin:0 0 22px}
+article div{max-width:76%;overflow-wrap:anywhere}
+article small{color:var(--grey);font-size:12px}
+article p{width:fit-content;white-space:pre-wrap;margin:5px 0 0;background:#eff2fa;border-radius:3px 16px 16px;padding:10px 16px;text-align:left}
+.mine{flex-direction:row-reverse;text-align:right}.mine p{margin-left:auto;background:var(--primary);color:white;border-radius:16px 3px 16px 16px}
+#compose{margin:12px 26px 24px;gap:8px;padding:8px 9px 8px 20px;background:white;box-shadow:0 5px 15px #303e8609}
+#compose button{padding:9px 17px;font-size:14px}
+#jump{position:absolute;bottom:110px;left:50%;transform:translateX(-50%);font-size:13px;border-radius:25px;background:#343588;box-shadow:0 4px 13px #10145024}
+@media(max-width:850px){
+ #login{width:85%}.brand{padding:24px 25px 0}.sidecopy{padding:0 24px 40px}.inchat{grid-template-columns:214px 1fr}
+}
+@media(max-width:700px){
+ body{background:white;display:block}
+ main{grid-template-columns:1fr;grid-template-rows:auto 1fr;margin:0;width:100%;min-height:100dvh;position:relative;border-radius:0;box-shadow:none}
+ .sidecopy,.label{display:none}
+ aside{height:clamp(175px,30dvh,290px)}
+ .brand{font-size:22px;position:absolute;left:19px;top:12px;padding:0;gap:6px}.brand svg{width:28px}
+ .poster{height:100%;width:100%;display:flex;justify-content:center}.poster svg{width:auto;height:100%;max-width:95vw}
+ section{position:static}.nav{top:20px;right:18px;color:white}.nav:hover{color:white}
+ #login{margin:0 auto;width:min(86%,420px);padding:32px 0 18px}
+ #login h1{font-size:29px;margin-top:0}label{margin-top:22px}
+ #error{margin:5px 0}.privacy{padding-top:15px}
+ .inchat{width:100%;height:100dvh;display:block}
+ .inchat aside{display:none}
+ .inchat.show aside{display:block;position:absolute;top:78px;left:12px;right:12px;height:auto;z-index:2;border-radius:14px;box-shadow:0 16px 28px #18284b26;padding:20px}
+ .inchat .brand,.channel,.note{display:none}
+ #people{max-height:48dvh;margin-bottom:0}
+ #panel{display:flex}#panel[aria-expanded=true]{background:#dfe2ff;color:var(--primary)}
+ #room{height:100%}header{padding:13px 15px}#feed{padding:16px}
+ header h1{font-size:18px}article{gap:8px;margin-bottom:16px}article div{max-width:84%}article p{padding:9px 13px}
+ .avatar{width:34px;height:34px;border-radius:11px}
+ #compose{margin:8px 12px max(13px,env(safe-area-inset-bottom));padding:7px 7px 7px 14px}
+ #compose button{padding:10px 13px}#compose button span{display:none}
+ #exit,#panel{padding:7px 10px;font-size:13px}
+ input{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
 </head>
 <body>
-    <div class="overlay" id="overlay"></div>
-    <div class="login-form" id="loginForm">
-            <h2>加入聊天室</h2>
-            <input type="text" id="nicknameInput" placeholder="请输入昵称" maxlength="20">
-            <button onclick="joinChat()">加入</button>
-        </div>
-
-    <div class="container" id="chatContainer" style="display: none;">
-        <div class="sidebar">
-            <h3>在线用户</h3>
-            <ul class="user-list" id="userList"></ul>
-        </div>
-        <div class="chat-container">
-            <div class="chat-header">
-                聊天室
-            </div>
-            <div class="chat-messages" id="chatMessages">
-            </div>
-            <div class="chat-input">
-                <input type="text" id="messageInput" placeholder="输入消息..." maxlength="4096">
-                <button onclick="sendMessage()">发送</button>
-            </div>
-        </div>
+<main>
+<aside>
+  <div class="brand"><svg width="38" viewBox="0 0 40 40" aria-hidden="true"><path d="M3 17Q3 4 18 4h4q15 0 15 14t-15 14h-6L5 38l1-11q-3-4-3-10" fill="#fff"/><path d="M12 16h16M12 22h9" stroke="#4d51de" stroke-width="3.7" stroke-linecap="round"/></svg>Dais</div>
+  <div class="poster">
+    <svg viewBox="0 0 490 400" aria-hidden="true">
+      <defs>
+        <linearGradient id="tile" x2=".3" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dce7ff"/></linearGradient>
+        <linearGradient id="mint" x2=".3" y2="1"><stop stop-color="#b2ffe5"/><stop offset="1" stop-color="#54e5cb"/></linearGradient>
+        <linearGradient id="side"><stop stop-color="#849aff"/><stop offset=".45" stop-color="#c2cfff"/><stop offset="1" stop-color="#99aff6"/></linearGradient>
+        <filter id="shade" x="-40%" y="-50%" width="200%" height="230%"><feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#201477" flood-opacity=".32"/></filter>
+        <path id="bubble" d="M60 0h108q60 0 60 58v36q0 58-60 58H98l-58 39 8-40Q0 141 0 93V58Q0 0 60 0Z"/>
+        <path id="star" d="M0-15Q1-1 13 0Q1 1 0 15Q-1 1-13 0Q-1-1 0-15"/>
+      </defs>
+      <g fill="none" stroke="#dee5ff" stroke-opacity=".36">
+        <ellipse cx="245" cy="205" rx="224" ry="93" transform="rotate(-26 245 205)"/>
+        <ellipse cx="245" cy="205" rx="230" ry="126" transform="rotate(31 245 205)" stroke-dasharray="5 9"/>
+        <circle cx="245" cy="205" r="177" stroke-opacity=".12"/>
+        <circle cx="245" cy="205" r="148" fill="#d9dcff" fill-opacity=".06" stroke-opacity=".12"/>
+      </g>
+      <g transform="translate(67 119) rotate(-13)" filter="url(#shade)">
+        <use href="#bubble" y="10" fill="url(#side)"/><use href="#bubble" fill="url(#tile)"/>
+        <g fill="#5968fa"><circle cx="64" cy="75" r="14"/><circle cx="114" cy="75" r="14"/><circle cx="164" cy="75" r="14"/></g>
+      </g>
+      <g transform="translate(420 205) scale(-.86 .86) rotate(-11)" filter="url(#shade)">
+        <use href="#bubble" y="10" fill="#26b9b7"/><use href="#bubble" fill="url(#mint)"/>
+        <path d="M67 74l37 34 62-66" fill="none" stroke="#286589" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g fill="#ffdb75"><use href="#star" x="78" y="84"/><use href="#star" transform="translate(420 170) scale(1.38)"/><circle cx="142" cy="355" r="6"/></g>
+      <g fill="white"><use href="#star" x="190" y="317"/><use href="#star" transform="translate(450 147) scale(.54)"/><circle cx="39" cy="248" r="4"/><circle cx="322" cy="66" r="5"/></g>
+      <g transform="translate(343 90) rotate(-12)"><path fill="#fcfdff" d="M0 19 80 0 52 60 29 35Z"/><path fill="#acbffe" d="m29 35 51-35-41 41-8 16z"/><path fill="#8093eb" d="m31 57 8-16 7 7z"/></g>
+    </svg>
+  </div>
+  <div class="sidecopy"><b>公共频道</b><p>用原浏览器和昵称重连，可补收最近 16 条离线消息。</p></div>
+  <div id="roster">
+    <div class="channel">#　公共频道</div>
+    <div class="members"><svg  width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4a4 4 0 1 0 .01 0M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-17a4 4 0 0 1 0 8m2 3q4 1 4 6"/></svg><span id="count">尚未连接</span></div><div id="people"></div>
+    <p class="note">使用原昵称重连，可补收最近 16 条离线消息。</p>
+  </div>
+</aside>
+<section>
+  <a class="nav" href="https://project.djz.asia/"><svg  width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>项目导航</a>
+  <form id="login">
+    <div class="label">DAIS　/　PUBLIC ROOM</div>
+    <h1>加入聊天室</h1>
+    <p class="sub">起个昵称，和在线成员实时交流。</p>
+    <label for="nick">你的昵称</label>
+    <div class="field">
+      <span class="avatar" id="preview">?</span>
+      <input id="nick" placeholder="输入昵称" maxlength="20" required autocomplete="off">
+      <button type="button" id="random" aria-label="随机昵称" title="随机昵称"><svg  width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3q2 0 3 2l6 8q1 2 3 2h3m-3-3 3 3-3 3M3 18h3q2 0 3-2l1-1M14 9l1-1q1-2 3-2h3m-3-3 3 3-3 3"/></svg></button>
     </div>
+    <button id="join"><span id="joinLabel">进入聊天室</span><svg  width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+    <p id="error" role="alert"></p>
+    <p class="privacy"><svg  width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4a4 4 0 1 0 .01 0M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-17a4 4 0 0 1 0 8m2 3q4 1 4 6"/></svg>公共频道所有人都能看到消息，请勿发送个人信息。</p>
+  </form>
+  <div id="room" hidden>
+    <header>
+      <div><h1>公共频道</h1><p class="sub" id="status"></p></div>
+      <button id="panel" aria-expanded="false" aria-controls="roster" aria-label="在线成员"><svg  width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4a4 4 0 1 0 .01 0M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-17a4 4 0 0 1 0 8m2 3q4 1 4 6"/></svg><span id="num"></span></button>
+      <button id="exit"><svg  width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3H4v18h6m-1-9h12m-5-5 5 5-5 5"/></svg>退出</button>
+    </header>
+    <div id="feed" role="log" aria-label="聊天记录" tabindex="0"></div>
+    <button id="jump" hidden><svg  width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6"/></svg>回到最新消息</button>
+    <form id="compose"><input aria-label="消息" id="text" maxlength="800" placeholder="输入消息，按回车发送" autocomplete="off" required><button aria-label="发送消息"><svg  width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10l7 3 3 8 8-18zM10 13 21 3"/></svg><span>发送</span></button></form>
+  </div>
+</section>
+</main>
+<script>
+const el = id => document.getElementById(id)
+const main = document.querySelector('main')
+const colors = [
+  ['#e0e6ff','#3f49b8'],['#cbf6eb','#0b6658'],['#ffe3cf','#904928'],
+  ['#f1dcff','#7739a5'],['#d2ebff','#23568a'],['#ffe0ef','#972555']
+]
+function tint(element,name) {
+  let value = 0
+  for (const ch of name) value = (value*31 + ch.codePointAt(0)) % colors.length
+  const [bg,fg] = colors[value]
+  element.style.backgroundColor=bg
+  element.style.color=fg
+  element.textContent=Array.from(name)[0] || '?'
+  return element
+}
+const nicknamePreview = () => tint(el('preview'),el('nick').value.trim())
+el('nick').oninput=nicknamePreview
+el('random').onclick = () => {
+  const pick=list=>list[Math.floor(Math.random()*list.length)]
+  el('nick').value=pick(['晴天','星际','午后','山野','北极','深海','月光','云端'])+
+    pick(['飞鱼','松鼠','海獭','探险家','考拉','橘猫','水手','旅人'])+Math.floor(Math.random()*90+10)
+  el('error').textContent=''
+  nicknamePreview()
+  el('nick').focus()
+}
+function panel(open=false) {
+  main.classList.toggle('show',open)
+  el('panel').setAttribute('aria-expanded',String(open))
+}
+el('panel').onclick=()=>panel(!main.classList.contains('show'))
+el('feed').onclick=()=>panel()
+el('text').onfocus=()=>panel()
+document.addEventListener('keydown',e=>{if(e.key==='Escape')panel()})
+function nearEnd(){
+  const feed=el('feed')
+  return feed.scrollHeight-feed.clientHeight-feed.scrollTop<52
+}
+function bottom(){
+  const feed=el('feed')
+  feed.scrollTop=feed.scrollHeight
+  el('jump').hidden=true
+}
+el('feed').onscroll=()=>{el('jump').hidden=nearEnd()}
+el('jump').onclick=bottom
+const memory = new Map()
+let socket, me, pulse, timeout
 
-    <script>
-        let ws = null;
-        let nickname = '';
-        let pingInterval = null;
-
-        function joinChat() {
-            const input = document.getElementById('nicknameInput');
-            nickname = input.value.trim();
-            if (!nickname) {
-                alert('请输入昵称');
-                return;
-            }
-
-            // 连接 WebSocket
-            ws = new WebSocket('ws://' + window.location.hostname + ':8088/ws');
-
-            ws.onopen = function() {
-                console.log('WebSocket connected');
-                // 发送 join 消息
-                ws.send(JSON.stringify({ type: 'join', nickname: nickname }));
-            };
-
-            ws.onmessage = function(event) {
-                const message = JSON.parse(event.data);
-                handleMessage(message);
-            };
-
-            ws.onclose = function() {
-                console.log('WebSocket disconnected');
-                clearInterval(pingInterval);
-                showLoginForm();
-                addSystemMessage('连接已断开，请重新连接。');
-            };
-
-            ws.onerror = function(error) {
-                console.error('WebSocket error:', error);
-                showLoginForm();
-                addSystemMessage('连接错误，请重试。');
-            };
-
-            // 开始发送 ping
-            startPing();
-
-            // 隐藏登录表单
-            document.getElementById('overlay').style.display = 'none';
-            document.getElementById('loginForm').style.display = 'none';
-            document.getElementById('chatContainer').style.display = 'flex';
-        }
-
-        function handleMessage(message) {
-            switch (message.type) {
-                case 'welcome':
-                    updateUserList(message.online_users);
-                    addSystemMessage('欢迎来到聊天室，' + nickname + '！');
-                    break;
-                case 'message':
-                    addMessage(message.nickname, message.content, message.time, message.nickname === nickname);
-                    break;
-                case 'user_join':
-                    updateUserList(message.online_users);
-                    addSystemMessage(message.nickname + ' 加入了聊天室。');
-                    break;
-                case 'user_leave':
-                    updateUserList(message.online_users);
-                    addSystemMessage(message.nickname + ' 离开了聊天室。');
-                    break;
-                case 'offline_messages':
-                    if (message.messages && message.messages.length > 0) {
-                        addSystemMessage('You have ' + message.messages.length + ' offline messages.');
-                        message.messages.forEach(msg => {
-                            addMessage(msg.from, msg.content, msg.time, false);
-                        });
-                    }
-                    break;
-                case 'pong':
-                    // 收到 pong 响应，无需处理
-                    break;
-                case 'error':
-                    alert('Error: ' + message.msg);
-                    showLoginForm();
-                    break;
-            }
-        }
-
-        function sendMessage() {
-            const input = document.getElementById('messageInput');
-            const content = input.value.trim();
-            if (!content) return;
-
-            ws.send(JSON.stringify({ type: 'chat', content: content }));
-            input.value = '';
-        }
-
-        function addMessage(sender, content, time, isSent) {
-            const messagesContainer = document.getElementById('chatMessages');
-            const messageDiv = document.createElement('div');
-            messageDiv.className = 'message ' + (isSent ? 'sent' : 'received');
-            
-            const contentDiv = document.createElement('div');
-            contentDiv.className = 'message-content';
-            contentDiv.textContent = content;
-            
-            const infoDiv = document.createElement('div');
-            infoDiv.className = 'message-info';
-            infoDiv.textContent = sender + ' · ' + time;
-            
-            messageDiv.appendChild(contentDiv);
-            messageDiv.appendChild(infoDiv);
-            messagesContainer.appendChild(messageDiv);
-            messagesContainer.scrollTop = messagesContainer.scrollHeight;
-        }
-
-        function addSystemMessage(content) {
-            const messagesContainer = document.getElementById('chatMessages');
-            const messageDiv = document.createElement('div');
-            messageDiv.className = 'message system';
-            
-            const contentDiv = document.createElement('div');
-            contentDiv.className = 'message-content';
-            contentDiv.textContent = content;
-            
-            messageDiv.appendChild(contentDiv);
-            messagesContainer.appendChild(messageDiv);
-            messagesContainer.scrollTop = messagesContainer.scrollHeight;
-        }
-
-        function updateUserList(users) {
-            const userList = document.getElementById('userList');
-            userList.innerHTML = '';
-            users.forEach(user => {
-                const li = document.createElement('li');
-                li.textContent = user;
-                if (user === nickname) {
-                    li.style.backgroundColor = '#e6f7ff';
-                    li.style.fontWeight = 'bold';
-                }
-                userList.appendChild(li);
-            });
-        }
-
-        function startPing() {
-            pingInterval = setInterval(() => {
-                if (ws && ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ type: 'ping' }));
-                }
-            }, 30000); // 每 30 秒发送一次 ping
-        }
-
-        function showLoginForm() {
-            document.getElementById('overlay').style.display = 'block';
-            document.getElementById('loginForm').style.display = 'block';
-            document.getElementById('chatContainer').style.display = 'none';
-        }
-
-        // 回车键发送消息
-        document.getElementById('messageInput').addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                sendMessage();
-            }
-        });
-
-        // 回车键提交昵称
-        document.getElementById('nicknameInput').addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                joinChat();
-            }
-        });
-    </script>
+function resumeId(name) {
+  const key = 'dais.resume.' + name
+  let id = memory.get(key)
+  try { id ||= localStorage.getItem(key) } catch {}
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('')
+    memory.set(key, id)
+    try { localStorage.setItem(key, id) } catch {}
+  }
+  return id
+}
+function node(tag, text, cls = '') {
+  const element = document.createElement(tag)
+  element.className = cls
+  element.textContent = text
+  return element
+}
+function avatar(name) {
+  return tint(node('span', '', 'avatar'),name)
+}
+function roster(names) {
+  el('num').textContent=names.length
+  el('count').textContent = '在线成员 · ' + names.length
+  el('people').replaceChildren(...names.sort().map(name => {
+    const row = node('div', name === me ? name + '（我）' : name, 'person')
+    row.prepend(avatar(name))
+    return row
+  }))
+}
+function append(item) {
+  const feed = el('feed')
+  const follow=nearEnd() || item.classList.contains('mine')
+  feed.append(item)
+  while (feed.childElementCount > 300) feed.firstChild.remove()
+  if(follow) bottom(); else el('jump').hidden=false
+}
+function message(msg, offline = false) {
+  // 断线期间昵称可能被其他人使用。
+  const mine = msg.nickname === me && !offline
+  const row = node('article', '', mine ? 'mine' : '')
+  const info = node('div', '')
+  info.append(node('small', msg.nickname + (offline && msg.nickname === me ? '（同名用户）' : '') + '　' + msg.time.slice(11,16) + (msg.node ? '　·　' + msg.node + ' / #' + msg.seq : '')), node('p', msg.content))
+  row.append(avatar(msg.nickname), info)
+  append(row)
+}
+function leave(reason = '') {
+  clearInterval(pulse)
+  clearTimeout(timeout)
+  if (socket) socket.close()
+  socket = null
+  main.classList.remove('inchat')
+  panel(false)
+  el('jump').hidden=true
+  el('room').hidden = true
+  el('login').hidden = false
+  el('random').disabled = el('join').disabled = el('nick').disabled = false
+  el('joinLabel').textContent = '进入聊天室'
+  el('error').textContent = reason
+  el('count').textContent = '尚未连接'
+  el('people').replaceChildren()
+  el('feed').replaceChildren()
+  el('text').value = ''
+  el('nick').focus()
+}
+el('login').onsubmit = event => {
+  event.preventDefault()
+  const nickname = el('nick').value.trim()
+  if (!nickname) { el('error').textContent = '请输入昵称'; return }
+  if (socket) return
+  el('random').disabled = el('join').disabled = el('nick').disabled = true
+  el('joinLabel').textContent = '正在连接…'
+  el('error').textContent = ''
+  const ws = socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + new URL('./ws', location.href).pathname)
+  timeout = setTimeout(() => leave('连接超时，请重试。'), 8000)
+  ws.onopen = () => {
+    if (ws === socket) ws.send(JSON.stringify({type:'join', nickname, resume:resumeId(nickname)}))
+  }
+  ws.onclose = () => { if (ws === socket) leave('连接已断开，请重新进入。') }
+  ws.onmessage = event => {
+    if (ws !== socket) return
+    const msg = JSON.parse(event.data)
+    if (msg.type === 'error') {
+      leave(msg.msg === 'Nickname already in use' ? '这个昵称正在使用，请换一个。' : '无法加入，请检查昵称或稍后重试。')
+      return
+    }
+    if (msg.type === 'welcome') {
+      clearTimeout(timeout)
+      me = msg.nickname
+      el('login').hidden = true
+      main.classList.add('inchat')
+      el('room').hidden = false
+      el('status').textContent = '网关 ' + msg.node + '　·　' + me
+      el('text').focus()
+      pulse = setInterval(() => { if (ws.readyState === WebSocket.OPEN) ws.send('{"type":"ping"}') }, 20000)
+      append(node('small', '已加入公共频道'))
+    }
+    if (msg.online_users) roster(msg.online_users)
+    if (msg.type === 'offline_messages') {
+      append(node('small', '离线期间的消息 · 最近 ' + msg.messages.length + ' 条'))
+      msg.messages.forEach(item => message(item, true))
+      append(node('small', '以上为离线消息'))
+    }
+    if (msg.type === 'busy') append(node('small','发送过快，这条消息未发送，请稍后重试。'))
+    if (msg.type === 'gap') append(node('small','连接落后，部分消息已超过缓存范围。'))
+    if (msg.type === 'message') message(msg)
+    if (['user_join','user_leave'].includes(msg.type) && msg.nickname !== me)
+      append(node('small', msg.nickname + (msg.type === 'user_join' ? ' 加入了频道' : ' 离开了频道')))
+  }
+}
+el('exit').onclick = () => leave()
+el('compose').onsubmit = event => {
+  event.preventDefault()
+  const content = el('text').value.trim()
+  if (!content || socket?.readyState !== WebSocket.OPEN) return
+  socket.send(JSON.stringify({type:'chat', content}))
+  el('text').value = ''
+  el('text').focus()
+}
+</script>
 </body>
 </html>

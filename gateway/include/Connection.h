@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+#include <ctime>
 
 enum class ConnectionState {
     HANDSHAKE,  // WebSocket 握手状态
@@ -30,6 +31,8 @@ struct Connection {
     std::vector<uint8_t> send_buf;
     bool close_expected;
     time_t last_ping_time;
+    time_t window = 0;
+    int sent = 0;
 
     Connection(int fd_) :
         fd(fd_),

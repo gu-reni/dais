@@ -1,0 +1,2 @@
+#pragma once
+inline const char* get_html_content() { return R"DAISHTML(@CHAT_HTML@)DAISHTML"; }
