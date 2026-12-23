@@ -23,3 +23,6 @@ Makefile
 
 # 敏感配置文件（如有本地真实配置，勿提交）
 *.local.json
+
+# Python test runner
+__pycache__/

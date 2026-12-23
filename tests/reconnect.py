@@ -75,6 +75,8 @@ def check(browser):
     expect(bob.locator('#kind')).to_have_text('实时 · 同网关')
     send(alice, '好的，接下来试试手机端。')
     expect(bob.locator('article p')).to_have_count(5)
+    expect(bob.locator('article.mine .receipt')).to_have_count(1)
+    expect(bob.locator('#pending')).to_contain_text('服务端已接收 1 条')
     expect(bob.locator('#session')).to_contain_text('补收 3 条')
     if os.getenv('DAIS_TEST_URL_B'):
         expect(bob.locator('#kind')).to_have_text('实时 · 跨网关')

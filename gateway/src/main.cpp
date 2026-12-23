@@ -143,10 +143,8 @@ int main(int argc, char* argv[]) {
     LOG_INFO("Max send buffer: " + std::to_string(MAX_SEND_BUF_SIZE) + " bytes");
 
     RedisClient redis(config.redis_host, config.redis_port);
-    if (!redis.connect()) {
-        LOG_ERROR("Failed to connect to Redis");
-        return 1;
-    }
+    bool ready = redis.connect();
+    auto retryAt = std::chrono::steady_clock::now() + std::chrono::seconds(1);
 
     ChatRoom chat_room(redis);
 
@@ -225,6 +223,12 @@ int main(int argc, char* argv[]) {
 
     struct epoll_event events[MAX_EVENTS];
     while (true) {
+      try {
+        if (!ready && Clock::now() >= retryAt) {
+            ready = redis.connect();
+            retryAt = Clock::now() + std::chrono::seconds(2);
+            if (ready) LOG_INFO("Redis reconnected");
+        }
         int nfds = epoll_wait(epoll_fd, events, MAX_EVENTS, 60);
         if (nfds < 0) {
             LOG_ERROR("epoll_wait failed");
@@ -360,29 +364,28 @@ int main(int argc, char* argv[]) {
                                     try {
                                         json root = json::parse(message);
                                         std::string type = root["type"];
-                                        if (type == "join") {
-                                            std::string nickname = root["nickname"];
-                                            if (!nickname.empty()) {
-                                                chat_room.handle_join(nickname, fd, queue, root.value("resume", std::string{}));
-                                            }
+                                        if (!ready) {
+                                            queue(fd, R"({"type":"unavailable"})");
+                                        } else if (type == "join") {
+                                            chat_room.handle_join(root.at("nickname"), fd, queue,
+                                                root.value("resume", std::string{}),
+                                                root.value("session", std::string{}),
+                                                root.value("reconnect", false));
                                         } else if (type == "chat") {
-                                            auto nickname = chat_room.get_nickname(fd);
-                                            if (nickname) {
-                                                std::string content = root.at("content");
-                                                if (!content.empty() && content.size() <= 3200) {
-                                                    const auto now = time(nullptr);
-                                                    if (conn->window != now) {
-                                                        conn->window = now;
-                                                        conn->sent = 0;
-                                                    }
-                                                    if (++conn->sent <= 20)
-                                                        chat_room.handle_chat(*nickname, content, queue);
-                                                    else
-                                                        queue(fd, R"({"type":"busy"})");
-                                                }
+                                            const auto now = time(nullptr);
+                                            if (conn->window != now) {
+                                                conn->window = now;
+                                                conn->sent = 0;
                                             }
+                                            if (++conn->sent <= 20)
+                                                chat_room.handle_chat(fd, root.at("content"),
+                                                    root.value("id", std::string{}), queue);
+                                            else
+                                                queue(fd, R"({"type":"busy"})");
+                                        } else if (type == "received" && root.at("seq").is_number_integer()) {
+                                            chat_room.received(fd, root.at("seq").get<long long>(), queue);
                                         } else if (type == "ping") {
-                                            chat_room.handle_ping(fd, queue);
+                                            queue(fd, R"({"type":"pong"})");
                                             conn->last_ping_time = time(nullptr);
                                         }
                                         if (frame_size > 0 && frame_size <= conn->recv_buf.size()) {
@@ -450,7 +453,7 @@ int main(int argc, char* argv[]) {
         }
 
         if (Clock::now() >= next_sync) {
-            chat_room.sync(queue);
+            if (ready) chat_room.sync(queue);
             next_sync = Clock::now() + std::chrono::milliseconds(60);
         }
         time_t now = time(nullptr);
@@ -471,6 +474,17 @@ int main(int argc, char* argv[]) {
             LOG_INFO("Memory usage: " + std::to_string(rss) + " KB, connections: " +
                     std::to_string(connections.size()) + ", events processed: " + std::to_string(event_count));
         }
+      } catch (const StoreFailure& e) {
+        // A command may have committed before its reply was lost. Drop these
+        // sockets and let clients replay their IDs after Redis recovers.
+        LOG_ERROR(e.what());
+        for (const auto& entry : connections) close(entry.first);
+        connections.clear();
+        chat_room.reset();
+        redis.disconnect();
+        ready = false;
+        retryAt = Clock::now() + std::chrono::seconds(1);
+      }
     }
 
     close(listen_fd);

@@ -135,6 +135,19 @@ article p{width:fit-content;white-space:pre-wrap;margin:5px 0 0;background:#eff2
 }
 @media(max-width:380px){#exit svg{display:none}#panel,#exit{padding:7px}#traceToggle{gap:2px}header h1{font-size:15px}}
 @media(prefers-reduced-motion:reduce){#trace.showRoute .path i:before{animation:none}}
+.offline #status:before{background:#d48024}
+#reconnect,#delivery{margin:3px 28px;font-size:12px}
+#reconnect,#reconnect:hover{color:#814700;background:#fff2d9;padding:7px}
+#delivery{display:flex;justify-content:flex-end;align-items:center;gap:8px;color:#36685f}
+.receipt{color:#147469;font-size:11px;margin-left:7px;white-space:nowrap}
+#unconfirmed,#unsureList button{font-size:12px;padding:4px 8px;color:#723b00;background:#ffefcf}
+#review{max-width:min(92vw,430px);max-height:76dvh;border:none;border-radius:18px;padding:24px;color:#1c2542}
+#review::backdrop{background:#18254966}
+#review p{color:var(--grey);font-size:13px}
+#unsureList{padding:0;list-style:none}
+#unsureList li{padding:9px 0;border-bottom:1px solid #e4e7fa;overflow-wrap:anywhere}
+#unsureList button{display:block;margin-top:6px}
+@media(max-width:700px){#delivery,#reconnect{margin:3px 13px}#jump{bottom:145px}}
 </style>
 </head>
 <body>
@@ -207,6 +220,13 @@ article p{width:fit-content;white-space:pre-wrap;margin:5px 0 0;background:#eff2
     </div>
     <div id="feed" role="log" aria-label="聊天记录" tabindex="0"></div>
     <button id="jump" hidden><svg  width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6"/></svg>回到最新消息</button>
+    <button id="reconnect" hidden></button>
+    <div id="delivery" role="status" hidden><span id="pending"></span><button id="unconfirmed" hidden></button></div>
+    <dialog id="review" aria-label="未确认消息">
+      <h2>未确认消息</h2><p>请先核对频道记录，避免重复发送。退出或刷新页面会清空这些消息。</p>
+      <ul id="unsureList"></ul>
+      <form method="dialog"><button>关闭</button></form>
+    </dialog>
     <form id="compose"><input aria-label="消息" id="text" maxlength="800" placeholder="输入消息，按回车发送" autocomplete="off" required><button aria-label="发送消息"><svg  width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10l7 3 3 8 8-18zM10 13 21 3"/></svg><span>发送</span></button></form>
   </div>
 </section>
@@ -304,10 +324,10 @@ function openTrace(open) {
   if(follow)bottom()
 }
 function displayRoute(item) {
-  el('dest').textContent='网关 '+gateway
+  el('dest').textContent='网关 '+(item?item.to:gateway)
   el('origin').textContent=item?'网关 '+item.from:'待接收'
   el('sequence').textContent=item?'消息 #'+item.seq:'等待消息'
-  el('kind').textContent=item?((item.offline?'离线补收':'实时')+' · '+(item.from===gateway?'同网关':'跨网关')):'等待首条消息'
+  el('kind').textContent=item?((item.offline?'离线补收':'实时')+' · '+(item.from===item.to?'同网关':'跨网关')):'等待首条消息'
   el('follow').hidden=!pinned
   const trace=el('trace')
   trace.classList.remove('showRoute')
@@ -326,12 +346,12 @@ el('traceToggle').onclick=()=>{
 el('follow').onclick=()=>{pinned=false;displayRoute(latest);el('traceToggle').focus()}
 function message(msg, offline = false) {
   // 断线期间昵称可能被其他人使用。
-  const mine = msg.nickname === me && !offline
+  const mine = accepted.has(msg.seq) || (msg.nickname === me && !offline)
   const row = node('article', '', mine ? 'mine' : '')
   const info = node('div', '')
   const label=node('small',msg.nickname+(offline && msg.nickname===me?'（同名用户）':'')+'　'+ msg.time.slice(11,16))
   if(msg.node && Number.isSafeInteger(msg.seq)){
-    const item=latest={from:msg.node,seq:msg.seq,offline}
+    const item=latest={from:msg.node,to:gateway,seq:msg.seq,offline}
     total++
     if(item.from!==gateway)cross++
     if(offline)replay++
@@ -344,13 +364,83 @@ function message(msg, offline = false) {
   }
   info.append(label,node('p',msg.content))
   row.append(avatar(msg.nickname), info)
+  row.dataset.seq=msg.seq
   append(row)
+  if(accepted.has(msg.seq))markAccepted(msg.seq)
+}
+// Only this open tab owns the pending queue. No message text in localStorage.
+let session='', epoch='', online=false, attempts=0, retryTimer, ackTimer, expiryTimer, pongAt=0
+let highWater=0, sentCount=0, pending=[], uncertain=[]
+const accepted=new Set()
+function token(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')
+}
+function delivery(){
+  el('delivery').hidden=!pending.length&&!uncertain.length&&!sentCount
+  el('pending').textContent=pending.length?(online?'等待确认 ':'等待重连 ')+pending.length+' 条':
+    sentCount?'✓ 服务端已接收 '+sentCount+' 条':''
+  el('unconfirmed').hidden=!uncertain.length
+  el('unconfirmed').textContent='查看未确认消息（'+uncertain.length+'）'
+  el('compose').querySelector('button').disabled=pending.length>=16||uncertain.length>=16
+}
+function markAccepted(seq){
+  accepted.add(seq)
+  if(accepted.size>300)accepted.delete(accepted.values().next().value)
+  const row=el('feed').querySelector('article[data-seq="'+seq+'"]')
+  if(!row||row.querySelector('.receipt'))return
+  row.classList.add('mine')
+  const label=row.querySelector('small')
+  label.firstChild.textContent=label.firstChild.textContent.replace('（同名用户）','')
+  label.append(node('span','✓ 已接收','receipt'))
+}
+function transmit(){
+  clearTimeout(ackTimer)
+  clearTimeout(expiryTimer)
+  const item=pending[0]
+  if(item){
+    const remaining=60000-(Date.now()-item.created)
+    if(remaining<=0){
+      uncertain.push(pending.shift())
+      transmit()
+      return
+    }
+    expiryTimer=setTimeout(transmit,remaining+1)
+    if(online && socket?.readyState===WebSocket.OPEN){
+      item.attempted=true
+      socket.send(JSON.stringify({type:'chat',content:item.content,id:item.id}))
+      const ws=socket
+      ackTimer=setTimeout(()=>{if(socket===ws && pending[0]===item)retry(ws)},5000)
+    }
+  }
+  delivery()
+}
+function stopSocket(){
+  clearInterval(pulse);clearTimeout(timeout);clearTimeout(ackTimer);clearTimeout(retryTimer)
+  online=false
+  const old=socket
+  socket=null
+  if(old)old.close()
+}
+function retry(ws){
+  if(ws!==socket)return
+  stopSocket()
+  if(!me){leave('暂时无法连接，请稍后重试。');return}
+  const delay=Math.min(10000,500*2**Math.min(5,attempts++))+Math.random()*400
+  el('status').textContent='正在重连 · 第 '+attempts+' 次'
+  el('room').classList.add('offline')
+  el('reconnect').hidden=false
+  el('reconnect').textContent='连接中断，约 '+Math.ceil(delay/1000)+' 秒后重试 · 立即重连'
+  delivery()
+  retryTimer=setTimeout(()=>connect(me,true),delay)
 }
 function leave(reason = '') {
-  clearInterval(pulse)
-  clearTimeout(timeout)
-  if (socket) socket.close()
-  socket = null
+  stopSocket()
+  clearTimeout(expiryTimer)
+  me='';epoch='';session='';highWater=attempts=sentCount=0
+  accepted.clear();pending=[];uncertain=[]
+  el('review').close()
+  el('unsureList').replaceChildren()
+  delivery()
   main.classList.remove('inchat')
   panel(false)
   el('jump').hidden=true
@@ -365,61 +455,133 @@ function leave(reason = '') {
   el('text').value = ''
   el('nick').focus()
 }
-el('login').onsubmit = event => {
-  event.preventDefault()
-  const nickname = el('nick').value.trim()
-  if (!nickname) { el('error').textContent = '请输入昵称'; return }
-  if (socket) return
-  el('random').disabled = el('join').disabled = el('nick').disabled = true
-  el('joinLabel').textContent = '正在连接…'
-  el('error').textContent = ''
-  const ws = socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + new URL('./ws', location.href).pathname)
-  timeout = setTimeout(() => leave('连接超时，请重试。'), 8000)
-  ws.onopen = () => {
-    if (ws === socket) ws.send(JSON.stringify({type:'join', nickname, resume:resumeId(nickname)}))
+function receiveMessage(ws,msg,offline){
+  if(!Number.isSafeInteger(msg.seq)||msg.seq<1)return
+  if(msg.seq>highWater){
+    message(msg,offline)
+    highWater=msg.seq
   }
-  ws.onclose = () => { if (ws === socket) leave('连接已断开，请重新进入。') }
-  ws.onmessage = event => {
-    if (ws !== socket) return
-    const msg = JSON.parse(event.data)
-    if (msg.type === 'error') {
-      leave(msg.msg === 'Nickname already in use' ? '这个昵称正在使用，请换一个。' : '无法加入，请检查昵称或稍后重试。')
+  // A replay can arrive after the previous receipt was lost.
+  if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'received',seq:msg.seq}))
+}
+function connect(nickname,reconnect=false){
+  if(socket||!nickname)return
+  clearTimeout(retryTimer)
+  if(reconnect)el('reconnect').textContent='正在重新连接…'
+  const ws = socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + new URL('./ws', location.href).pathname)
+  timeout=setTimeout(()=>retry(ws),8000)
+  ws.onopen=()=>{
+    if(ws===socket)ws.send(JSON.stringify({type:'join',nickname,resume:resumeId(nickname),session,reconnect}))
+  }
+  ws.onclose=()=>retry(ws)
+  ws.onmessage=event=>{
+    if(ws!==socket)return
+    const msg=JSON.parse(event.data)
+    if(msg.type==='unavailable'){retry(ws);return}
+    if(msg.type==='error'){
+      if(me){retry(ws);return}
+      leave(msg.msg==='Nickname already in use'?'这个昵称正在使用，请换一个。':'无法加入，请检查昵称或稍后重试。')
       return
     }
-    if (msg.type === 'welcome') {
+    if(msg.type==='welcome'){
+      if(msg.protocol!==2||!msg.epoch){
+        if(me)retry(ws);else leave('网关正在升级，请稍后重新进入。')
+        return
+      }
       clearTimeout(timeout)
-      me = msg.nickname
-      gateway = msg.node
-      latest=null; pinned=false; total=cross=replay=0
-      openTrace(false);displayRoute(null);totals()
-      el('login').hidden = true
+      const previous=gateway
+      me=msg.nickname;gateway=msg.node
+      if(!reconnect){
+        latest=null;pinned=false;total=cross=replay=0
+        openTrace(false);displayRoute(null);totals()
+      }else if(epoch!==msg.epoch){
+        // Lost deduplication state: never silently publish a second copy.
+        uncertain.push(...pending.filter(item=>item.attempted))
+        pending=pending.filter(item=>!item.attempted)
+        accepted.clear();highWater=0
+        el('feed').querySelectorAll('[data-seq]').forEach(row=>row.removeAttribute('data-seq'))
+        append(node('small','消息存储已重置，之前的消息可能无法补收。请核对未确认的消息。'))
+      }
+      epoch=msg.epoch;online=true;attempts=0
+      el('login').hidden=true
       main.classList.add('inchat')
-      el('room').hidden = false
-      el('status').textContent = '网关 ' + msg.node + '　·　' + me
-      el('text').focus()
-      pulse = setInterval(() => { if (ws.readyState === WebSocket.OPEN) ws.send('{"type":"ping"}') }, 20000)
-      append(node('small', '已加入公共频道'))
+      el('room').hidden=false
+      el('room').classList.remove('offline')
+      el('reconnect').hidden=true
+      el('status').textContent='网关 '+gateway+'　·　'+me
+      if(!reconnect)el('text').focus()
+      pongAt=Date.now()
+      pulse=setInterval(()=>{
+        if(ws!==socket)return
+        if(Date.now()-pongAt>25000||ws.readyState!==WebSocket.OPEN){retry(ws);return}
+        ws.send('{"type":"ping"}')
+      },10000)
+      append(node('small',reconnect?(previous===gateway?'连接已恢复':'连接已恢复 · 网关 '+previous+' → '+gateway):'已加入公共频道'))
+      transmit()
     }
-    if (msg.online_users) roster(msg.online_users)
-    if (msg.type === 'offline_messages') {
-      append(node('small', '离线期间的消息 · 最近 ' + msg.messages.length + ' 条'))
-      msg.messages.forEach(item => message(item, true))
-      append(node('small', '以上为离线消息'))
+    if(msg.type==='pong')pongAt=Date.now()
+    if(msg.type==='ack'&&pending.length&&msg.id===pending[0].id&&Number.isSafeInteger(msg.seq)){
+      pending.shift();sentCount++
+      markAccepted(msg.seq)
+      transmit()
     }
-    if (msg.type === 'busy') append(node('small','发送过快，这条消息未发送，请稍后重试。'))
-    if (msg.type === 'gap') append(node('small','连接落后，部分消息已超过缓存范围。'))
-    if (msg.type === 'message') message(msg)
-    if (['user_join','user_leave'].includes(msg.type) && msg.nickname !== me)
-      append(node('small', msg.nickname + (msg.type === 'user_join' ? ' 加入了频道' : ' 离开了频道')))
+    if(msg.online_users)roster(msg.online_users)
+    if(msg.type==='offline_messages'){
+      if(msg.messages.some(m=>m.seq>highWater))append(node('small','离线期间的消息 · 最近 '+msg.messages.filter(m=>m.seq>highWater).length+' 条'))
+      msg.messages.forEach(item=>receiveMessage(ws,item,true))
+    }
+    if(msg.type==='busy'&&pending.length){
+      clearTimeout(ackTimer)
+      ackTimer=setTimeout(transmit,1200)
+    }
+    if(msg.type==='rejected'&&pending.length){
+      uncertain.push(pending.shift());transmit()
+    }
+    if(msg.type==='gap')append(node('small','部分消息已超出补收范围，记录可能不完整。'))
+    if(msg.type==='message')receiveMessage(ws,msg,false)
+    if(['user_join','user_leave'].includes(msg.type)&&msg.nickname!==me)
+      append(node('small',msg.nickname+(msg.type==='user_join'?' 加入了频道':' 离开了频道')))
   }
 }
-el('exit').onclick = () => leave()
-el('compose').onsubmit = event => {
+el('login').onsubmit=event=>{
   event.preventDefault()
-  const content = el('text').value.trim()
-  if (!content || socket?.readyState !== WebSocket.OPEN) return
-  socket.send(JSON.stringify({type:'chat', content}))
-  el('text').value = ''
+  const nickname=el('nick').value.trim()
+  if(!nickname){el('error').textContent='请输入昵称';return}
+  if(socket)return
+  el('random').disabled=el('join').disabled=el('nick').disabled=true
+  el('joinLabel').textContent='正在连接…'
+  el('error').textContent=''
+  session=token()
+  connect(nickname)
+}
+el('reconnect').onclick=()=>connect(me,true)
+window.addEventListener('online',()=>{if(me&&!socket)connect(me,true)})
+el('exit').onclick=()=>{
+  if((pending.length||uncertain.length)&&!confirm('仍有未确认消息，退出后将清除本页队列。确定退出？'))return
+  leave()
+}
+el('unconfirmed').onclick=()=>{
+  el('unsureList').replaceChildren(...uncertain.map(item=>{
+    const li=node('li',item.content)
+    const edit=node('button','放回输入框')
+    edit.onclick=()=>{
+      if(el('text').value && !confirm('替换当前输入框中的草稿？'))return
+      el('text').value=item.content
+      uncertain=uncertain.filter(m=>m!==item)
+      el('review').close();delivery();el('text').focus()
+    }
+    li.append(edit)
+    return li
+  }))
+  el('review').showModal()
+}
+el('compose').onsubmit=event=>{
+  event.preventDefault()
+  const content=el('text').value.trim()
+  if(!content||!me||pending.length>=16||uncertain.length>=16)return
+  pending.push({content,id:token(),created:Date.now()})
+  if(pending.length===1)transmit();else delivery()
+  el('text').value=''
   el('text').focus()
 }
 </script>
