@@ -32,13 +32,24 @@ def send(p, text):
 
 def check(browser):
     alice, bob, other = page(browser), page(browser, second=True), page(browser, True)
+    if OUT:
+        alice.locator('#architecture summary').click()
+        alice.screenshot(path=str(Path(OUT)/'architecture.png'), full_page=True)
     join(alice, '林夏')
+    alice.click('#traceToggle')
+    expect(alice.locator('#kind')).to_have_text('等待首条消息')
     join(bob, '小戴')
     if os.getenv('DAIS_TEST_URL_B'):
         assert alice.inner_text('#status').split('　')[0] != bob.inner_text('#status').split('　')[0]
     join(other, '小戴', duplicate=True)
     send(alice, '下午几点联调？')
     expect(bob.locator('article p')).to_have_text(['下午几点联调？'])
+    expect(alice.locator('#kind')).to_have_text('实时 · 同网关')
+    bob.click('.traceLink')
+    if os.getenv('DAIS_TEST_URL_B'):
+        expect(bob.locator('#kind')).to_have_text('实时 · 跨网关')
+    bob.keyboard.press('Escape')
+    expect(bob.locator('#trace')).to_be_hidden()
     bob.click('#exit')
     expect(alice.locator('#count')).to_contain_text('1')
     missed = ['时间定在下午三点。', '先试一下断线重连，再核对消息顺序。']
@@ -55,9 +66,19 @@ def check(browser):
     expect(bob.locator('article small').first).to_contain_text('林夏')
     expect(bob.locator('article.mine')).to_have_count(0)
     expect(bob.locator('article small').last).to_contain_text('同名用户')
+    bob.locator('.traceLink').first.click()
+    expect(bob.locator('#kind')).to_contain_text('离线补收')
+    seq = bob.inner_text('#sequence')
     send(bob, '收到，顺序和发送人都对。')
+    expect(bob.locator('#sequence')).to_have_text(seq)
+    bob.click('#follow')
+    expect(bob.locator('#kind')).to_have_text('实时 · 同网关')
     send(alice, '好的，接下来试试手机端。')
     expect(bob.locator('article p')).to_have_count(5)
+    expect(bob.locator('#session')).to_contain_text('补收 3 条')
+    if os.getenv('DAIS_TEST_URL_B'):
+        expect(bob.locator('#kind')).to_have_text('实时 · 跨网关')
+        expect(bob.locator('#session')).to_contain_text('跨网关 4 条')
     for name, width, height in [('Dais', 1280, 880), ('Dais-mobile', 390, 844)]:
         bob.set_viewport_size({'width': width, 'height': height})
         assert bob.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -68,6 +89,7 @@ def check(browser):
     join(bob, '小戴')
     send(alice, '测试新消息')
     expect(bob.locator('article p')).to_have_text(['测试新消息'])
+    expect(bob.locator('#session')).to_contain_text('共 1 条')
     bob.click('#exit')
     expect(alice.locator('#count')).to_contain_text('1')
     for i in range(18):
