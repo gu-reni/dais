@@ -390,18 +390,20 @@ int main(int argc, char* argv[]) {
                                             chat_room.handle_join(root.at("nickname"), fd, queue,
                                                 root.value("resume", std::string{}),
                                                 root.value("session", std::string{}),
-                                                root.value("reconnect", false));
-                                        } else if (type == "chat") {
+                                                root.value("reconnect", false),root.value("afterMail",0LL));
+                                        } else if (type == "chat" || type == "route") {
                                             const auto now = time(nullptr);
                                             if (conn->window != now) {
                                                 conn->window = now;
                                                 conn->sent = 0;
                                             }
-                                            if (++conn->sent <= 20)
+                                            if (++conn->sent > 20)
+                                                queue(fd, R"({"type":"busy"})");
+                                            else if (type == "route")
+                                                chat_room.route(fd,message,queue);
+                                            else
                                                 chat_room.handle_chat(fd, root.at("content"),
                                                     root.value("id", std::string{}), queue);
-                                            else
-                                                queue(fd, R"({"type":"busy"})");
                                         } else if (type == "received" && root.at("seq").is_number_integer()) {
                                             chat_room.received(fd, root.at("seq").get<long long>(), queue);
                                         } else if (type == "history") {

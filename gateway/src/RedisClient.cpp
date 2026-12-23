@@ -1,4 +1,5 @@
 #include "RedisClient.h"
+#include "Routing.h"
 #include <hiredis/hiredis.h>
 #include <memory>
 #include <map>
@@ -108,6 +109,7 @@ bool RedisClient::claim(const std::string& name, const std::string& lease, bool 
         if old then
             if ARGV[3] ~= '1' or string.sub(old,1,33) ~= string.sub(ARGV[2],1,33) then return 0 end
         elseif redis.call('ZCARD',KEYS[1]) >= 128 then return 0 end
+        redis.call('DEL','dais:where:'..ARGV[1])
         redis.call('SET',KEYS[2],ARGV[2],'EX',30)
         redis.call('ZADD',KEYS[1],t+30,ARGV[1])
         return 1
@@ -120,6 +122,15 @@ bool RedisClient::renew(const std::string& name, const std::string& lease) {
         redis.replicate_commands()
         if redis.call('GET',KEYS[2]) ~= ARGV[2] then return 0 end
         redis.call('EXPIRE',KEYS[2],30)
+        local where='dais:where:'..ARGV[1]
+        local value=redis.call('GET',where)
+        if value then
+            redis.call('EXPIRE',where,30)
+            local uid=cjson.decode(value).uid
+            redis.call('EXPIRE','dais:addr:'..uid,1800)
+            redis.call('EXPIRE','dais:mailseq:'..uid,3600)
+            redis.call('EXPIRE','dais:id:'..string.sub(ARGV[2],1,33)..ARGV[1],1800)
+        end
         redis.call('ZADD',KEYS[1],tonumber(redis.call('TIME')[1])+30,ARGV[1])
         return 1
     )";
@@ -130,7 +141,7 @@ void RedisClient::release(const std::string& name, const std::string& lease) {
     const char* lua = R"(
         redis.replicate_commands()
         if redis.call('GET',KEYS[2]) ~= ARGV[2] then return 0 end
-        redis.call('DEL',KEYS[2])
+        redis.call('DEL',KEYS[2],'dais:where:'..ARGV[1])
         return redis.call('ZREM',KEYS[1],ARGV[1])
     )";
     call(context_,"EVAL %s 2 dais:users dais:owner:%s %s %s",lua,
@@ -210,6 +221,50 @@ std::vector<RedisClient::Entry> RedisClient::history(long long before) {
     for (size_t i=0; i<r->elements; ++i) {
         auto* entry=r->element[i];
         rows.emplace_back(std::stoll(entry->element[0]->str),entry->element[1]->element[1]->str);
+    }
+    return rows;
+}
+
+std::string RedisClient::bind_mail(const std::string& name, const std::string& lease,
+                                   const std::string& node) {
+    const auto key=lease.substr(0,33)+name;
+    auto r=call(context_, "EVAL %s 3 dais:owner:%s dais:id:%s dais:where:%s %s %s %s %s",
+                routing::bind,name.c_str(),key.c_str(),name.c_str(),lease.c_str(),
+                nonce().c_str(),name.c_str(),node.c_str());
+    return r->str;
+}
+std::vector<std::string> RedisClient::directory() {
+    auto r=call(context_,"EVAL %s 0",routing::directory);
+    std::vector<std::string> rows;
+    for(size_t i=0;i<r->elements;++i) rows.emplace_back(r->element[i]->str);
+    return rows;
+}
+std::string RedisClient::route(const std::string& name, const std::string& lease,
+                               const std::string& key, const std::string& payload) {
+    auto r=call(context_,"EVAL %s 2 dais:owner:%s dais:routed:%s %s %s %s",
+                routing::publish,name.c_str(),key.c_str(),lease.c_str(),payload.c_str(),
+                nonce().c_str());
+    return r->str;
+}
+long long RedisClient::mail_end(const std::string& uid) {
+    auto r=call(context_,"GET dais:mailseq:%s",uid.c_str());
+    return r->str ? std::stoll(r->str) : 0;
+}
+long long RedisClient::wake(const std::string& node) {
+    auto r=call(context_,"GET dais:wake:%s",node.c_str());
+    return r->str ? std::stoll(r->str) : 0;
+}
+std::vector<RedisClient::Mail> RedisClient::pull(const std::string& batch) {
+    auto r=call(context_,"EVAL %s 0 %s",routing::pull,batch.c_str());
+    std::vector<Mail> rows;
+    for(size_t i=0;i<r->elements;++i) {
+        const auto pair=r->element[i];
+        const auto stream=pair->element[1];
+        for(size_t j=0;j<stream->elements;++j) {
+            const auto row=stream->element[j];
+            rows.push_back({static_cast<int>(pair->element[0]->integer),
+                            std::stoll(row->element[0]->str),row->element[1]->element[1]->str});
+        }
     }
     return rows;
 }

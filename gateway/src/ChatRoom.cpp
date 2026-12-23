@@ -19,7 +19,7 @@ ChatRoom::ChatRoom(RedisClient& redis) : redis_(redis) {
 }
 
 void ChatRoom::handle_join(const std::string& name, int fd, const Send& send,
-                           const std::string& resume, const std::string& session, bool reconnect) {
+                           const std::string& resume, const std::string& session, bool reconnect, long long after_mail) {
     if (clients_.count(fd) || name.empty() || name.size() > 80 ||
         name.find_first_of("\r\n\t\0", 0, 4) != std::string::npos ||
         (!session.empty() && (!token(session) || !token(resume)))) {
@@ -40,9 +40,15 @@ void ChatRoom::handle_join(const std::string& name, int fd, const Send& send,
         send(fd, expired);
         return;
     }
-    clients_.emplace(fd, Client{name, lease, key, !session.empty(), end, cursor});
+    const auto uid=session.empty() ? std::string{} : redis_.bind_mail(name,lease,node_);
+    if(!session.empty() && uid.empty()) return send(fd,expired);
+    const auto backlog=uid.empty() ? 0 : redis_.mail_end(uid);
+    clients_.emplace(fd, Client{name, lease, key, !session.empty(), end, cursor, uid,
+                                after_mail>=0 && after_mail<=backlog ? after_mail : 0,backlog});
+    drain_=true;
+    directory_.clear();
     auto users = redis_.get_all_online_users();
-    send(fd, json{{"type","welcome"},{"nickname",name},{"node",node_},{"protocol",2},
+    send(fd, json{{"type","welcome"},{"nickname",name},{"node",node_},{"protocol",2},{"uid",uid},
                   {"epoch",redis_.epoch()},{"online_users",users}}.dump());
     json history = json::array();
     auto previous = cursor;
@@ -125,6 +131,7 @@ void ChatRoom::sync(const Send& send) {
             c.queued = id;
         }
     }
+    sync_mail(send);
     if (tick_ % 100 == 0) {
         for (const auto& [fd,c] : clients_)
             if (!redis_.renew(c.name, c.lease)) send(fd, expired);
@@ -154,4 +161,78 @@ void ChatRoom::history(int fd, long long before, const Send& send) {
                          {"content",row.at("content")},{"node",row.at("node")}});
     }
     send(fd,json{{"type","history"},{"messages",items},{"more",more}}.dump());
+}
+
+void ChatRoom::route(int fd, const std::string& raw, const Send& send) {
+    const auto it=clients_.find(fd);
+    if(it==clients_.end()) return;
+    const auto& c=it->second;
+    const auto cmd=json::parse(raw);
+    const auto id=cmd.value("id",std::string{});
+    auto reject=[&](const std::string& reason){
+        send(fd,json{{"type","route_error"},{"id",id},{"reason",reason}}.dump());
+    };
+    if(c.uid.empty() || !token(id)) return reject("invalid");
+    auto address=[](const std::string& key){
+        return !key.empty() && key.size()<=40 &&
+            key.find_first_not_of("0123456789-")==std::string::npos;
+    };
+    const auto op=cmd.value("op",std::string{});
+    json msg={{"type","mail"},{"id",id},{"op",op},{"sender",c.uid},
+              {"nickname",c.name},{"node",node_},{"time",get_timestamp()}};
+    if(op=="create") {
+        auto invite=cmd.value("invite",json::array());
+        auto title=cmd.value("title",std::string{});
+        if(!invite.is_array() || invite.size()<2 || invite.size()>7 ||
+           title.empty() || title.size()>80) return reject("invalid");
+        for(const auto& key:invite)
+            if(!key.is_string() || !address(key.get<std::string>())) return reject("invalid");
+        msg["invite"]=invite;
+        msg["title"]=title;
+    } else {
+        auto to=cmd.value("to",std::string{});
+        if(!address(to)) return reject("invalid");
+        msg["to"]=to;
+        if(op=="dm" || op=="group") {
+            auto body=cmd.value("content",std::string{});
+            if(body.empty() || body.size()>1600) return reject("invalid");
+            msg["content"]=body;
+        } else if(op!="leave") return reject("invalid");
+    }
+    auto reply=redis_.route(c.name,c.lease,c.uid+":"+id,msg.dump());
+    if(reply=="expired") send(fd,expired);
+    else if(!reply.empty() && reply.front()=='{') send(fd,reply);
+    else reject(reply);
+}
+
+void ChatRoom::sync_mail(const Send& send) {
+    if(tick_%5==0 || drain_) {
+        auto entries=redis_.directory();
+        if(entries!=directory_) {
+            directory_=entries;
+            auto people=json::array();
+            for(const auto& item:entries) people.push_back(json::parse(item));
+            broadcast(json{{"type","directory"},{"people",people}}.dump(),send);
+        }
+    }
+    const auto wake=redis_.wake(node_);
+    if(!drain_ && wake==wake_ && tick_%20!=0) return;
+    wake_=wake;
+    drain_=false;
+    auto batch=json::array();
+    for(const auto& [fd,c]:clients_) {
+        if(c.uid.empty()) continue;
+        batch.push_back({{"fd",fd},{"uid",c.uid},{"name",c.name},{"lease",c.lease},{"after",c.mail}});
+    }
+    if(batch.empty()) return;
+    for(const auto& row:redis_.pull(batch.dump())) {
+        auto& c=clients_.at(row.fd);
+        auto msg=json::parse(row.body);
+        msg["seq"]=row.seq;
+        msg["gap"]=row.seq!=c.mail+1;
+        msg["replay"]=row.seq<=c.backlog;
+        send(row.fd,msg.dump());
+        c.mail=row.seq;
+        drain_=true;
+    }
 }

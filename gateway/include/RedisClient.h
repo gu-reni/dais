@@ -25,6 +25,14 @@ public:
     bool renew(const std::string& name, const std::string& lease);
     void release(const std::string& name, const std::string& lease);
     std::unordered_set<std::string> get_all_online_users();
+    std::string bind_mail(const std::string& name, const std::string& lease, const std::string& node);
+    std::vector<std::string> directory();
+    std::string route(const std::string& name, const std::string& lease, const std::string& key,
+                      const std::string& payload);
+    struct Mail { int fd; long long seq; std::string body; };
+    std::vector<Mail> pull(const std::string& batch);
+    long long mail_end(const std::string& uid);
+    long long wake(const std::string& node);
     long long sequence();
     long long publish(const std::string& name, const std::string& lease,
                       const std::string& payload, const std::string& key);
