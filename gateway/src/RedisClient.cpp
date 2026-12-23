@@ -1,6 +1,9 @@
 #include "RedisClient.h"
 #include <hiredis/hiredis.h>
 #include <memory>
+#include <map>
+#include <cstdlib>
+#include <arpa/inet.h>
 #include <random>
 #include <stdexcept>
 
@@ -19,16 +22,63 @@ Reply call(void* ctx, const char* fmt, Args... args) {
 }
 }
 
-RedisClient::RedisClient(const std::string& host, int port)
-    : host_(host), port_(port), context_(nullptr) {}
+RedisClient::RedisClient(const std::string& host, int port, std::vector<Endpoint> sentinels)
+    : sentinels_(std::move(sentinels)), host_(host), port_(port), context_(nullptr) {}
 RedisClient::~RedisClient() { disconnect(); }
+namespace {
+void authenticate(void* ctx) {
+    const auto secret=std::getenv("DAIS_STORE_PASSWORD");
+    if (secret && *secret) call(ctx,"AUTH %s",secret);
+}
+
+bool primary(void* ctx) {
+    auto r = call(ctx, "ROLE");
+    return r->type == REDIS_REPLY_ARRAY && r->elements && r->element[0]->str &&
+           std::string(r->element[0]->str) == "master";
+}
+}
+
+RedisClient::Endpoint RedisClient::discover() const {
+    if (sentinels_.empty()) return {host_,port_};
+    std::map<Endpoint, size_t> votes;
+    for (const auto& [host,port] : sentinels_) {
+        timeval timeout{0,80000};
+        std::unique_ptr<redisContext,decltype(&redisFree)> ctx(
+            redisConnectWithTimeout(host.c_str(),port,timeout),redisFree);
+        if (!ctx || ctx->err || redisSetTimeout(ctx.get(),timeout)!=REDIS_OK) continue;
+        try {
+            authenticate(ctx.get());
+            auto r=call(ctx.get(),"SENTINEL get-master-addr-by-name dais");
+            if (r->type!=REDIS_REPLY_ARRAY || r->elements!=2 ||
+                !r->element[0]->str || !r->element[1]->str) continue;
+            in_addr ip{};
+            char* end=nullptr;
+            long masterPort=std::strtol(r->element[1]->str,&end,10);
+            if (*end || masterPort<1 || masterPort>65535 ||
+                inet_pton(AF_INET,r->element[0]->str,&ip)!=1) continue;
+            Endpoint candidate{r->element[0]->str,static_cast<int>(masterPort)};
+            if (++votes[candidate]>sentinels_.size()/2) return candidate;
+        } catch (const StoreFailure&) { continue; }
+    }
+    throw StoreFailure("No majority for Redis primary");
+}
+
+void RedisClient::verify_primary() {
+    if ((!sentinels_.empty() && discover()!=active_) || !primary(context_))
+        throw StoreFailure("Redis primary changed");
+}
+
 bool RedisClient::connect() {
     disconnect();
-    timeval timeout{1, 0};
-    auto* ctx = redisConnectWithTimeout(host_.c_str(), port_, timeout);
-    context_ = ctx;
-    if (!ctx || ctx->err || redisSetTimeout(ctx, timeout) != REDIS_OK) return false;
     try {
+        active_ = discover();
+        timeval timeout{1,0};
+        auto* ctx=redisConnectWithTimeout(active_.first.c_str(),active_.second,timeout);
+        context_=ctx;
+        if (!ctx || ctx->err || redisSetTimeout(ctx,timeout)!=REDIS_OK)
+            throw StoreFailure("Redis primary unavailable");
+        authenticate(ctx);
+        if (!primary(ctx)) throw StoreFailure("Redis role mismatch");
         call(ctx, "SET dais:epoch %s NX", nonce().c_str());
         auto r = call(ctx, "GET dais:epoch");
         if (!r->str) return false;
@@ -150,4 +200,16 @@ bool RedisClient::remember(const std::string& name, const std::string& lease,
 long long RedisClient::resume(const std::string& key, long long fallback) {
     auto r = call(context_, "GET dais:cursor:%s", key.c_str());
     return r->str ? std::stoll(r->str) : fallback;
+}
+
+// Exclusive numeric upper bound. One extra entry determines whether to offer another page.
+std::vector<RedisClient::Entry> RedisClient::history(long long before) {
+    std::vector<Entry> rows;
+    if (before <= 1) return rows;
+    auto r = call(context_, "XREVRANGE dais:stream %lld-0 - COUNT 17", before-1);
+    for (size_t i=0; i<r->elements; ++i) {
+        auto* entry=r->element[i];
+        rows.emplace_back(std::stoll(entry->element[0]->str),entry->element[1]->element[1]->str);
+    }
+    return rows;
 }

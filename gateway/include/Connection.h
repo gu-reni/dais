@@ -31,6 +31,7 @@ struct Connection {
     std::vector<uint8_t> send_buf;
     bool close_expected;
     time_t last_ping_time;
+    time_t history_at = 0;
     time_t window = 0;
     int sent = 0;
 

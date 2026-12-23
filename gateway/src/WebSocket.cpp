@@ -5,6 +5,7 @@
 #include <sstream>
 #include <iostream>
 #include <cstring>
+#include <strings.h>
 
 /**
  * Base64 编码函数
@@ -56,7 +57,7 @@ bool websocket_handshake(const std::string& request, std::string& response) {
     while (std::getline(stream, line)) {
         if (line == "\r" || line == "\r\n") break;
 
-        if (line.find("Sec-WebSocket-Key:") == 0) {
+        if (strncasecmp(line.c_str(), "Sec-WebSocket-Key:", 18) == 0) {
             key = line.substr(18);
             // 去除前后空白字符
             while (key.size() && (key[0] == ' ' || key[0] == '\r')) key.erase(key.begin());

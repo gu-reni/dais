@@ -148,6 +148,23 @@ article p{width:fit-content;white-space:pre-wrap;margin:5px 0 0;background:#eff2
 #unsureList li{padding:9px 0;border-bottom:1px solid #e4e7fa;overflow-wrap:anywhere}
 #unsureList button{display:block;margin-top:6px}
 @media(max-width:700px){#delivery,#reconnect{margin:3px 13px}#jump{bottom:145px}}
+#past,#pastClose{background:#f0f2fa;color:#455274;padding:8px 12px;font-size:14px;flex:none}
+#past:hover,#pastClose:hover{background:#dce0ff}
+#history{border:0;border-radius:20px;box-shadow:0 20px 90px #18284938;width:min(530px,94vw);max-height:85dvh;padding:22px;color:#1c2542}
+#history[open]{display:flex;flex-direction:column}
+#history::backdrop{background:#19244070;backdrop-filter:blur(4px)}
+.pastHead,.pastFoot,#archive div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pastHead h2{margin:0;font-size:21px}
+#pastClose{font-size:22px;padding:0 11px}
+#history>p,#pastState,#archive time{font-size:12px;color:#596887;margin:0}
+#archive{list-style:none;margin:14px 0;padding:0 8px 0 0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#archive li{border-top:1px solid #e4e8f4;padding:13px 0;overflow-wrap:anywhere}
+#archive b{font-size:13px;color:#4349ba}
+#archive time{flex:none}
+#archive p{margin:4px 0 0;white-space:pre-wrap}
+#older{font-size:13px;padding:8px 14px}
+@media(max-width:840px){#past span{display:none}#past{padding:9px}#room header{gap:6px;padding:12px}}
+@media(max-width:420px){#room header{gap:4px;padding:10px}#exit svg,#traceToggle svg{display:none}#history{padding:16px}}
 </style>
 </head>
 <body>
@@ -205,11 +222,12 @@ article p{width:fit-content;white-space:pre-wrap;margin:5px 0 0;background:#eff2
     <button id="join"><span id="joinLabel">进入聊天室</span><svg  width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
     <p id="error" role="alert"></p>
     <details id="architecture"><summary>消息如何跨网关传递？</summary><div class="path"><span><svg viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="2" width="36" height="12" rx="4"/><rect x="3" y="18" width="36" height="12" rx="4"/><path d="M9 8h4m-4 16h4m9-16h11m-11 16h11"/></svg><b>网关 A</b><small>发送端</small></span><i></i><span class="storage"><svg viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path fill="#cdf6ec" d="m2 22 19 8 19-8-19-8z"/><path fill="#adf0df" d="m2 16 19 8 19-8-19-8z"/><path fill="#d6faf0" d="m2 10 19 8 19-8-19-8z"/></svg><b>Redis</b><small>共享消息流</small></span><i></i><span><svg viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="2" width="36" height="12" rx="4"/><rect x="3" y="18" width="36" height="12" rx="4"/><path d="M9 8h4m-4 16h4m9-16h11m-11 16h11"/></svg><b>网关 B</b><small>接收端</small></span></div><p>以跨网关为例，A 将消息写入 Redis Stream，B 按序读取并推送。进入后点击消息旁的序号，可查看实际路径。两端也可能连到同一网关。</p></details>
-    <p class="privacy"><svg  width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4a4 4 0 1 0 .01 0M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-17a4 4 0 0 1 0 8m2 3q4 1 4 6"/></svg>公共频道所有人都能看到消息，请勿发送个人信息。</p>
+    <p class="privacy"><svg  width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4a4 4 0 1 0 .01 0M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-17a4 4 0 0 1 0 8m2 3q4 1 4 6"/></svg>公共消息会保存到服务器，所有成员可查最近 7 天内的最新 256 条。请勿发送个人信息。</p>
   </form>
   <div id="room" hidden>
     <header>
       <div><h1>公共频道</h1><p class="sub" id="status"></p></div>
+      <button id="past" aria-haspopup="dialog" aria-label="历史消息"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8a8 8 0 1 1 1.2 6M2 3v5h5m3-3v5l3 2"/></svg><span>历史</span></button>
       <button id="traceToggle" aria-expanded="false" aria-controls="trace" aria-label="消息路径"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.7" aria-hidden="true"><rect x="7" y="1" width="6" height="5" rx="1"/><path d="M10 6v4H4v4m6-4h6v4"/><rect x="1" y="14" width="6" height="5" rx="1"/><rect x="13" y="14" width="6" height="5" rx="1"/></svg><span>消息</span>路径</button>
       <button id="panel" aria-expanded="false" aria-controls="roster" aria-label="在线成员"><svg  width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4a4 4 0 1 0 .01 0M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-17a4 4 0 0 1 0 8m2 3q4 1 4 6"/></svg><span id="num"></span></button>
       <button id="exit"><svg  width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3H4v18h6m-1-9h12m-5-5 5 5-5 5"/></svg>退出</button>
@@ -222,6 +240,12 @@ article p{width:fit-content;white-space:pre-wrap;margin:5px 0 0;background:#eff2
     <button id="jump" hidden><svg  width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6"/></svg>回到最新消息</button>
     <button id="reconnect" hidden></button>
     <div id="delivery" role="status" hidden><span id="pending"></span><button id="unconfirmed" hidden></button></div>
+    <dialog id="history" aria-labelledby="pastTitle">
+      <div class="pastHead"><h2 id="pastTitle">频道历史</h2><button id="pastClose" aria-label="关闭历史">×</button></div>
+      <p>最近 7 天内的最新 256 条 · 新消息在前</p>
+      <ol id="archive"></ol>
+      <div class="pastFoot"><span role="status" id="pastState"></span><button id="older">查看更早消息</button></div>
+    </dialog>
     <dialog id="review" aria-label="未确认消息">
       <h2>未确认消息</h2><p>请先核对频道记录，避免重复发送。退出或刷新页面会清空这些消息。</p>
       <ul id="unsureList"></ul>
@@ -264,7 +288,7 @@ function panel(open=false) {
 el('panel').onclick=()=>panel(!main.classList.contains('show'))
 el('feed').onclick=()=>panel()
 el('text').onfocus=()=>panel()
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){panel();if(!el('trace').hidden){openTrace(false);el('traceToggle').focus()}}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!el('history').open&&!el('review').open){panel();if(!el('trace').hidden){openTrace(false);el('traceToggle').focus()}}})
 function nearEnd(){
   const feed=el('feed')
   return feed.scrollHeight-feed.clientHeight-feed.scrollTop<52
@@ -415,6 +439,7 @@ function transmit(){
   delivery()
 }
 function stopSocket(){
+  el('history').close()
   clearInterval(pulse);clearTimeout(timeout);clearTimeout(ackTimer);clearTimeout(retryTimer)
   online=false
   const old=socket
@@ -433,6 +458,45 @@ function retry(ws){
   delivery()
   retryTimer=setTimeout(()=>connect(me,true),delay)
 }
+let pageBefore=0,historyTimer
+function historyState(text,action=''){
+  clearTimeout(historyTimer)
+  el('pastState').textContent=text
+  el('older').hidden=!action
+  el('older').textContent=action
+}
+function loadOlder(){
+  if(!online||socket?.readyState!==WebSocket.OPEN){
+    historyState('连接恢复后可重试','重试')
+    return
+  }
+  historyState('正在加载…')
+  socket.send(JSON.stringify({type:'history',before:pageBefore}))
+  historyTimer=setTimeout(()=>historyState('加载超时','重试'),6000)
+}
+function historyPage(msg){
+  if(!el('history').open)return
+  if(msg.type==='history_busy'){historyState('请稍等片刻','重试');return}
+  const list=el('archive')
+  for(const entry of msg.messages){
+    if(pageBefore && entry.seq>=pageBefore)continue
+    const li=node('li',''), heading=node('div','')
+    heading.append(node('b',entry.nickname),node('time',entry.time))
+    li.append(heading,node('p',entry.content))
+    list.append(li)
+    pageBefore=entry.seq
+  }
+  historyState(!list.children.length?'还没有可查看的消息':('已加载 '+list.children.length+' 条'+(msg.more?'':' · 已到最早记录')),msg.more?'查看更早消息':'')
+}
+el('past').onclick=()=>{
+  pageBefore=0
+  el('archive').replaceChildren()
+  el('history').showModal()
+  loadOlder()
+}
+el('pastClose').onclick=()=>el('history').close()
+el('history').onclose=()=>{clearTimeout(historyTimer);el('archive').replaceChildren()}
+el('older').onclick=loadOlder
 function leave(reason = '') {
   stopSocket()
   clearTimeout(expiryTimer)
@@ -525,6 +589,7 @@ function connect(nickname,reconnect=false){
       markAccepted(msg.seq)
       transmit()
     }
+    if(msg.type==='history'||msg.type==='history_busy')historyPage(msg)
     if(msg.online_users)roster(msg.online_users)
     if(msg.type==='offline_messages'){
       if(msg.messages.some(m=>m.seq>highWater))append(node('small','离线期间的消息 · 最近 '+msg.messages.filter(m=>m.seq>highWater).length+' 条'))

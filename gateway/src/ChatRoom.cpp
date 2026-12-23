@@ -64,7 +64,7 @@ void ChatRoom::handle_chat(int fd, const std::string& content, const std::string
     if (it == clients_.end()) return;
     const auto& c = it->second;
     const auto msg = json{{"type","message"},{"nickname",c.name},{"content",content},
-                          {"time",get_timestamp()},{"node",node_}}.dump();
+                          {"published",std::time(nullptr)},{"time",get_timestamp()},{"node",node_}}.dump();
     if (content.empty() || content.size() > 3200 || msg.size() > 6000 ||
         (c.receipts && !token(id))) {
         send(fd, R"({"type":"rejected"})");
@@ -136,4 +136,22 @@ void ChatRoom::sync(const Send& send) {
             broadcast(json{{"type","roster"},{"online_users",members_}}.dump(), send);
         }
     }
+}
+
+// Read-only, independent from both queued and confirmed positions.
+void ChatRoom::history(int fd, long long before, const Send& send) {
+    if (!clients_.count(fd)) return;
+    const auto now=std::time(nullptr);
+    auto items=json::array();
+    bool more=false;
+    if (before==0) before=redis_.sequence()+1;
+    for (const auto& [seq,raw] : redis_.history(before)) {
+        const auto row=json::parse(raw);
+        // Entries predating the public-history notice stay private to their original audience.
+        if (row.value("published",0LL) <= now-7*86400) continue;
+        if (items.size()==16) { more=true; break; }
+        items.push_back({{"seq",seq},{"time",row.at("time")},{"nickname",row.at("nickname")},
+                         {"content",row.at("content")},{"node",row.at("node")}});
+    }
+    send(fd,json{{"type","history"},{"messages",items},{"more",more}}.dump());
 }

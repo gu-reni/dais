@@ -1,0 +1,209 @@
+[
+  {
+    "clients": 16,
+    "round": 1,
+    "offered": 100,
+    "received": 1600,
+    "missing": 0,
+    "duplicates": 0,
+    "orderErrors": 0,
+    "ackMs": {
+      "n": 100,
+      "p50": 0.92,
+      "p95": 1.36,
+      "p99": 2.28
+    },
+    "crossMs": {
+      "n": 800,
+      "p50": 16.74,
+      "p95": 109.48,
+      "p99": 110.17
+    },
+    "windowMs": 5024.74,
+    "deliveriesPerSec": 318
+  },
+  {
+    "clients": 48,
+    "round": 1,
+    "offered": 100,
+    "received": 4800,
+    "missing": 0,
+    "duplicates": 0,
+    "orderErrors": 0,
+    "ackMs": {
+      "n": 100,
+      "p50": 0.93,
+      "p95": 1.36,
+      "p99": 1.69
+    },
+    "crossMs": {
+      "n": 2400,
+      "p50": 17.85,
+      "p95": 111.44,
+      "p99": 113.58
+    },
+    "windowMs": 5016.1,
+    "deliveriesPerSec": 957
+  },
+  {
+    "clients": 96,
+    "round": 1,
+    "offered": 100,
+    "received": 9600,
+    "missing": 0,
+    "duplicates": 0,
+    "orderErrors": 0,
+    "ackMs": {
+      "n": 100,
+      "p50": 0.97,
+      "p95": 6.71,
+      "p99": 10.39
+    },
+    "crossMs": {
+      "n": 4800,
+      "p50": 18.13,
+      "p95": 110.13,
+      "p99": 113.28
+    },
+    "windowMs": 5025.34,
+    "deliveriesPerSec": 1910
+  },
+  {
+    "clients": 16,
+    "round": 2,
+    "offered": 100,
+    "received": 1600,
+    "missing": 0,
+    "duplicates": 0,
+    "orderErrors": 0,
+    "ackMs": {
+      "n": 100,
+      "p50": 0.95,
+      "p95": 1.32,
+      "p99": 2.29
+    },
+    "crossMs": {
+      "n": 800,
+      "p50": 16.66,
+      "p95": 109.87,
+      "p99": 110.95
+    },
+    "windowMs": 5017.97,
+    "deliveriesPerSec": 319
+  },
+  {
+    "clients": 48,
+    "round": 2,
+    "offered": 100,
+    "received": 4800,
+    "missing": 0,
+    "duplicates": 0,
+    "orderErrors": 0,
+    "ackMs": {
+      "n": 100,
+      "p50": 0.89,
+      "p95": 1.22,
+      "p99": 1.79
+    },
+    "crossMs": {
+      "n": 2400,
+      "p50": 17.58,
+      "p95": 111.08,
+      "p99": 112.14
+    },
+    "windowMs": 5017.87,
+    "deliveriesPerSec": 957
+  },
+  {
+    "clients": 96,
+    "round": 2,
+    "offered": 100,
+    "received": 9600,
+    "missing": 0,
+    "duplicates": 0,
+    "orderErrors": 0,
+    "ackMs": {
+      "n": 100,
+      "p50": 0.94,
+      "p95": 9.6,
+      "p99": 14.66
+    },
+    "crossMs": {
+      "n": 4800,
+      "p50": 18.62,
+      "p95": 110.81,
+      "p99": 113.34
+    },
+    "windowMs": 5023.75,
+    "deliveriesPerSec": 1911
+  },
+  {
+    "clients": 16,
+    "round": 3,
+    "offered": 100,
+    "received": 1600,
+    "missing": 0,
+    "duplicates": 0,
+    "orderErrors": 0,
+    "ackMs": {
+      "n": 100,
+      "p50": 0.9,
+      "p95": 1.35,
+      "p99": 1.62
+    },
+    "crossMs": {
+      "n": 800,
+      "p50": 16.61,
+      "p95": 109.3,
+      "p99": 109.68
+    },
+    "windowMs": 5020.14,
+    "deliveriesPerSec": 319
+  },
+  {
+    "clients": 48,
+    "round": 3,
+    "offered": 100,
+    "received": 4800,
+    "missing": 0,
+    "duplicates": 0,
+    "orderErrors": 0,
+    "ackMs": {
+      "n": 100,
+      "p50": 0.91,
+      "p95": 1.31,
+      "p99": 1.65
+    },
+    "crossMs": {
+      "n": 2400,
+      "p50": 17.54,
+      "p95": 110.52,
+      "p99": 111.64
+    },
+    "windowMs": 5015.04,
+    "deliveriesPerSec": 957
+  },
+  {
+    "clients": 96,
+    "round": 3,
+    "offered": 100,
+    "received": 9600,
+    "missing": 0,
+    "duplicates": 0,
+    "orderErrors": 0,
+    "ackMs": {
+      "n": 100,
+      "p50": 0.98,
+      "p95": 6.6,
+      "p99": 7.89
+    },
+    "crossMs": {
+      "n": 4800,
+      "p50": 18.19,
+      "p95": 109.46,
+      "p99": 113.27
+    },
+    "windowMs": 5025.77,
+    "deliveriesPerSec": 1910
+  }
+]

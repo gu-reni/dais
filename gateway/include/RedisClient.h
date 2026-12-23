@@ -12,7 +12,10 @@ struct StoreFailure : std::runtime_error {
 class RedisClient {
 public:
     using Entry = std::pair<long long, std::string>;
-    RedisClient(const std::string& host, int port);
+    using Endpoint = std::pair<std::string, int>;
+    RedisClient(const std::string& host, int port, std::vector<Endpoint> sentinels = {});
+    void verify_primary();
+    std::vector<Entry> history(long long before);
     ~RedisClient();
     bool connect();
     void disconnect();
@@ -31,6 +34,9 @@ public:
     long long resume(const std::string& id, long long fallback);
 
 private:
+    Endpoint discover() const;
+    std::vector<Endpoint> sentinels_;
+    Endpoint active_;
     std::string host_, epoch_;
     int port_;
     void* context_;

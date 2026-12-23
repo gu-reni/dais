@@ -15,13 +15,12 @@
 #include <signal.h>
 #include <nlohmann/json.hpp>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <iomanip>
-#include <chrono>
 #include <unordered_map>
 #include <memory>
 #include <iostream>
-#include <fstream>
 
 using json = nlohmann::json;
 
@@ -56,6 +55,7 @@ struct Config {
     int port = 8084;
     std::string redis_host = "localhost";
     int redis_port = 6379;
+    std::vector<RedisClient::Endpoint> sentinels;
 };
 
 bool load_config(const std::string& config_file, Config& config) {
@@ -74,6 +74,19 @@ bool load_config(const std::string& config_file, Config& config) {
         if (root.contains("port")) config.port = root["port"];
         if (root.contains("redis_host")) config.redis_host = root["redis_host"];
         if (root.contains("redis_port")) config.redis_port = root["redis_port"];
+        if (root.contains("redis_sentinels")) {
+            const auto& list=root.at("redis_sentinels");
+            if (!list.is_array() || list.size()!=3) return false;
+            std::set<RedisClient::Endpoint> unique;
+            for (const auto& entry : list) {
+                auto host=entry.at("host").get<std::string>();
+                int port=entry.at("port").get<int>();
+                in_addr ip{};
+                if (port<1 || port>65535 || inet_pton(AF_INET,host.c_str(),&ip)!=1 ||
+                    !unique.emplace(host,port).second) return false;
+                config.sentinels.emplace_back(host,port);
+            }
+        }
     } catch (const json::exception& e) {
         LOG_ERROR("Failed to parse config file: " + std::string(e.what()));
         return false;
@@ -142,7 +155,7 @@ int main(int argc, char* argv[]) {
     LOG_INFO("Max recv buffer: " + std::to_string(MAX_RECV_BUF_SIZE) + " bytes");
     LOG_INFO("Max send buffer: " + std::to_string(MAX_SEND_BUF_SIZE) + " bytes");
 
-    RedisClient redis(config.redis_host, config.redis_port);
+    RedisClient redis(config.redis_host, config.redis_port, config.sentinels);
     bool ready = redis.connect();
     auto retryAt = std::chrono::steady_clock::now() + std::chrono::seconds(1);
 
@@ -205,6 +218,7 @@ int main(int argc, char* argv[]) {
     int64_t event_count = 0;
     using Clock = std::chrono::steady_clock;
     auto next_sync = Clock::now();
+    auto next_check = next_sync;
     auto queue = [&connections, epoll_fd](int fd, const std::string& message) {
         auto it = connections.find(fd);
         if (it == connections.end() || it->second->close_expected) return;
@@ -228,6 +242,10 @@ int main(int argc, char* argv[]) {
             ready = redis.connect();
             retryAt = Clock::now() + std::chrono::seconds(2);
             if (ready) LOG_INFO("Redis reconnected");
+        }
+        if (ready && Clock::now() >= next_check) {
+            redis.verify_primary();
+            next_check=Clock::now()+std::chrono::seconds(3);
         }
         int nfds = epoll_wait(epoll_fd, events, MAX_EVENTS, 60);
         if (nfds < 0) {
@@ -323,7 +341,9 @@ int main(int argc, char* argv[]) {
                             std::string request(conn->recv_buf.begin(), conn->recv_buf.end());
                             size_t pos = request.find("\r\n\r\n");
                             if (pos != std::string::npos) {
-                                bool is_websocket = (request.find("Upgrade: websocket") != std::string::npos);
+                                std::string headers=request.substr(0,pos+2);
+                                for (char& c : headers) if (c>='A' && c<='Z') c+='a'-'A';
+                                bool is_websocket=headers.find("\r\nupgrade: websocket\r\n")!=std::string::npos;
 
                                 if (!is_websocket) {
                                     std::string html_content = get_html_content();
@@ -384,6 +404,14 @@ int main(int argc, char* argv[]) {
                                                 queue(fd, R"({"type":"busy"})");
                                         } else if (type == "received" && root.at("seq").is_number_integer()) {
                                             chat_room.received(fd, root.at("seq").get<long long>(), queue);
+                                        } else if (type == "history") {
+                                            const auto now=time(nullptr);
+                                            if (conn->history_at == now)
+                                                queue(fd, R"({"type":"history_busy"})");
+                                            else {
+                                                conn->history_at=now;
+                                                chat_room.history(fd,root.value("before",0LL),queue);
+                                            }
                                         } else if (type == "ping") {
                                             queue(fd, R"({"type":"pong"})");
                                             conn->last_ping_time = time(nullptr);

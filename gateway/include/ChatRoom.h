@@ -13,6 +13,7 @@ public:
     void handle_chat(int fd, const std::string& content, const std::string& id, const Send& send);
     void received(int fd, long long seq, const Send& send);
     void handle_disconnect(int fd, const Send& send);
+    void history(int fd, long long before, const Send& send);
     void sync(const Send& send);
     void reset() { clients_.clear(); members_.clear(); }
 
