@@ -17,6 +17,7 @@
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <set>
+#include <algorithm>
 #include <sstream>
 #include <iomanip>
 #include <unordered_map>
@@ -180,6 +181,10 @@ int main(int argc, char* argv[]) {
     auto next_sync = Clock::now();
     auto next_check = next_sync;
     auto subscribe_at = next_sync;
+    auto sample_at = next_sync;
+    const char* pair=std::getenv("DAIS_OBSERVE_PAIR");
+    const bool paired=pair && std::string(pair)=="1" && (chat_room.node()=="A" || chat_room.node()=="B");
+    std::string topology=R"({"type":"topology","nodes":{}})";
     int notice_fd = -1;
     auto queue = [&connections, epoll_fd](int fd, const std::string& message) {
         auto it = connections.find(fd);
@@ -244,8 +249,8 @@ int main(int argc, char* argv[]) {
             int fd = events[i].data.fd;
             ++event_count;
 
-            if (fd == router.fd()) {
-                router.receive(complete);
+            if (router.owns(fd)) {
+                router.receive(fd,complete);
                 continue;
             }
             if (fd == notice_fd) {
@@ -417,6 +422,11 @@ int main(int argc, char* argv[]) {
                                                 conn->history_at=now;
                                                 chat_room.history(fd,root.value("before",0LL),queue);
                                             }
+                                        } else if (type == "topology") {
+                                            if (conn->sample_at!=time(nullptr)) {
+                                                conn->sample_at=time(nullptr);
+                                                queue(fd,topology);
+                                            }
                                         } else if (type == "ping") {
                                             queue(fd, R"({"type":"pong"})");
                                             conn->last_ping_time = time(nullptr);
@@ -453,7 +463,8 @@ int main(int argc, char* argv[]) {
                         }
                     }
                 }
-            } else if (events[i].events & EPOLLOUT) {
+            }
+            if (events[i].events & EPOLLOUT) {
                 auto it = connections.find(fd);
                 if (it == connections.end()) continue;
 
@@ -488,6 +499,23 @@ int main(int argc, char* argv[]) {
         if (Clock::now() >= next_sync) {
             router.expire(complete);
             if (ready) chat_room.sync(queue);
+            if (ready && Clock::now()>=sample_at) {
+                sample_at=Clock::now()+std::chrono::seconds(2);
+                auto row=router.snapshot();
+                row.push_back(chat_room.size());
+                row.push_back(notice_fd>=0);
+                json nodes={{chat_room.node(),row}};
+                if (paired) {
+                    const auto metrics=redis.observe(chat_room.node(),json(row).dump());
+                    bool a=chat_room.node()=="A";
+                    auto peer=json::parse(a?metrics.second:metrics.first,nullptr,false);
+                    if (peer.is_array() && peer.size()==row.size() &&
+                        std::all_of(peer.begin(),peer.end(),[](const json& x){return x.is_number_unsigned();}))
+                        nodes[a?"B":"A"]=peer;
+                    else nodes[a?"B":"A"]=nullptr;
+                }
+                topology=json{{"type","topology"},{"via",chat_room.node()},{"nodes",nodes}}.dump();
+            }
             next_sync = Clock::now() + std::chrono::milliseconds(60);
         } else if (ready && (public_hint || mail_hint)) {
             chat_room.on_notice(public_hint,mail_hint,queue);
@@ -517,6 +545,8 @@ int main(int argc, char* argv[]) {
         for (const auto& entry : connections) close(entry.first);
         connections.clear();
         router.reset();
+        topology=R"({"type":"topology","nodes":{}})";
+        sample_at=Clock::now();
         chat_room.reset();
         redis.disconnect();
         notice_fd=-1;

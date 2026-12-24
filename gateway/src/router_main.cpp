@@ -60,7 +60,9 @@ static bool process(int fd, Store& store) {
     reply.set_call_id(request.call_id());
     reply.set_message_id(request.message_id());
     // RETRY is the safe default when the command outcome is uncertain.
-    if (store.ready) {
+    if (request.op()==dais::rpc::RouteRequest::HEALTH) {
+        if (store.ready) reply.set_status(dais::rpc::RouteReply::READY);
+    } else if (store.ready) {
         try { reply=dais::dispatch(store.redis,request); }
         catch (const StoreFailure&) { store.unavailable(); }
         catch (const nlohmann::json::exception&) { return false; }

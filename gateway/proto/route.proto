@@ -11,7 +11,7 @@ message RouteRequest {
   string nickname = 4;
   string lease = 5;
   string node = 6;
-  enum Operation { UNKNOWN = 0; DIRECT = 1; CREATE = 2; GROUP = 3; LEAVE = 4; }
+  enum Operation { UNKNOWN = 0; DIRECT = 1; CREATE = 2; GROUP = 3; LEAVE = 4; HEALTH = 5; }
   Operation op = 7;
   string target = 8;
   string content = 9;
@@ -30,6 +30,7 @@ message RouteReply {
     UNAVAILABLE = 4;
     FORBIDDEN = 5;
     LIMIT = 6;
+    READY = 7;
   }
   Status status = 3;
   string target = 4;

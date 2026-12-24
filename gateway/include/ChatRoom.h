@@ -17,6 +17,7 @@ public:
     void handle_disconnect(int fd, const Send& send);
     void history(int fd, long long before, const Send& send);
     const std::string& node() const { return node_; }
+    size_t size() const { return clients_.size(); }
     void sync(const Send& send);
     void on_notice(bool broadcast, bool mail, const Send& send);
     void route(int fd, const std::string& raw, const Send& send);

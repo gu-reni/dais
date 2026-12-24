@@ -1,10 +1,16 @@
 # Dais · 双网关实时聊天室
 
+[路由副本与集群监控](docs/pool.md) · [故障切换实测](docs/pool-degraded.png) · [96 客户端测试数据](tests/cluster/pool-results.json)
+
 [在线体验](https://project.djz.asia/im/) · [浏览器回归测试](tests/reconnect.py) · [网关代码](gateway/src/)
 
 [独立路由服务与故障实验](docs/router.md) · [消息路由学习笔记](docs/routing.md) · [四人跨网关测试](tests/routing.py) · [群聊手机截图](docs/group.png)
 
-在线演示由两个 WebSocket 网关和独立的 C++ 路由进程组成。单聊、群聊通过本机 Unix 域套接字传输 [Protobuf 请求](gateway/proto/route.proto)，网关用 epoll 异步接收回复。公共频道可以在路由进程重启期间继续收发。点击定向消息的编号，可查看 [实际处理路径](docs/rpc-mobile.png)。
+在线演示在单台云服务器上运行两个 WebSocket 网关和两个独立的 C++ 路由副本。登录页或「消息路径」内可查看「集群状态」。网关通过本机套接字发现就绪的副本，优先使用不同副本，单个进程异常时自动切换。单聊、群聊通过本机 Unix 域套接字传输 [Protobuf 请求](gateway/proto/route.proto)，网关用 epoll 异步接收回复。公共频道可以在路由进程重启期间继续收发。点击定向消息的编号，可查看 [实际处理路径](docs/rpc-mobile.png)。
+
+## 快速演示
+
+Linux 安装下文构建依赖和 Redis 后，运行 `bash scripts/build.sh`，再运行 `bash scripts/demo.sh`。分别打开本机 18436 和 18435 端口，使用不同昵称互发消息。Ctrl+C 停止本次演示。脚本使用自己的临时 Redis，不读取已有消息。
 
 ## 体验单聊和群聊
 
@@ -66,7 +72,11 @@ flowchart LR
 {"port":18436,"redis_sentinels":[{"host":"127.0.0.1","port":26379},{"host":"127.0.0.1","port":26380},{"host":"127.0.0.1","port":26381}]}
 ```
 
-## 跨网关延迟对照
+## 双路由并发测试
+
+同机 96 个 WebSocket 连接分布在两个网关，使用 24 个四人群，按批次交替发送双向私信与群消息。三轮共发出 2,880 条消息，收到 2,880 个确认，8,640 次预期投递均到达，含 4,320 次跨网关投递。跨网关单聊和群聊的 P99 三轮中位数分别为 61.04 ms 和 68.68 ms。统计包含发送者回显，属于固定批次负载。[测量方法和限制](docs/pool.md#延迟与投递结果)
+
+## 跨网关延迟对照（早期版本）
 
 两个网关分别订阅公共频道和各自的收件箱通知。通知只携带唤醒信号，正文仍从 Stream 按序读取。订阅中断时保留定时补查，并自动重订阅。
 
@@ -91,7 +101,7 @@ done
 redis-server --bind 127.0.0.1 --port 18437 --save "" --appendonly no
 ```
 
-默认在网关进程内运行路由逻辑。若想与线上部署一致，请改按[独立服务启动步骤](docs/router.md#本地运行与验证)启动。以下为默认模式，另开两个终端，各运行一行。打开两个地址，用不同昵称登录后互发消息。
+默认在网关进程内运行路由逻辑。如需验证双路由和监控，请用[双副本演示与复跑步骤](docs/pool.md#本地复跑)。以下为默认模式，另开两个终端，各运行一行。打开两个地址，用不同昵称登录后互发消息。
 
 ```bash
 BIND_ADDRESS=127.0.0.1 DAIS_NODE=A ./build/gateway build/18436.json

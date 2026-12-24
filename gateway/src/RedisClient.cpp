@@ -66,6 +66,19 @@ RedisClient::Endpoint RedisClient::discover() const {
     throw StoreFailure("No majority for Redis primary");
 }
 
+// Short-lived telemetry is independent of message history and never contains user IDs.
+std::pair<std::string,std::string> RedisClient::observe(const std::string& node,const std::string& metrics) {
+    call(context_,"SET dais:health:%s %s EX 8",node.c_str(),metrics.c_str());
+    auto rows=call(context_,"MGET dais:health:A dais:health:B");
+    auto sample=[&](size_t i) -> std::string {
+        if (rows->type!=REDIS_REPLY_ARRAY || rows->elements<=i) return {};
+        auto* entry=rows->element[i];
+        if (entry->type!=REDIS_REPLY_STRING || entry->len>512) return {};
+        return std::string(entry->str,entry->len);
+    };
+    return {sample(0),sample(1)};
+}
+
 void RedisClient::verify_primary() {
     if ((!sentinels_.empty() && discover()!=active_) || !primary(context_))
         throw StoreFailure("Redis primary changed");

@@ -15,6 +15,7 @@ public:
     using Endpoint = std::pair<std::string, int>;
     RedisClient(const std::string& host, int port, std::vector<Endpoint> sentinels = {});
     void verify_primary();
+    std::pair<std::string,std::string> observe(const std::string& node, const std::string& metrics);
     int subscribe(const std::string& node);
     void unsubscribe();
     bool notifications(bool& broadcast, bool& mail);

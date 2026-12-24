@@ -16,10 +16,17 @@
 static std::string base64_encode(const unsigned char* data, size_t len) {
     BIO* bio = BIO_new(BIO_s_mem());
     BIO* b64 = BIO_new(BIO_f_base64());
+    if (!bio || !b64) {
+        BIO_free(bio);
+        BIO_free(b64);
+        return {};
+    }
     BIO_set_flags(b64, BIO_FLAGS_BASE64_NO_NL);
     bio = BIO_push(b64, bio);
-    BIO_write(bio, data, len);
-    BIO_flush(bio);
+    if (BIO_write(bio, data, len)!=static_cast<int>(len) || BIO_flush(bio)!=1) {
+        BIO_free_all(bio);
+        return {};
+    }
     char* out = nullptr;
     size_t out_len = BIO_get_mem_data(bio, &out);
     std::string result(out, out_len);
@@ -71,6 +78,7 @@ bool websocket_handshake(const std::string& request, std::string& response) {
 
     // 计算响应密钥
     std::string accept_key = compute_websocket_key(key);
+    if (accept_key.empty()) return false;
 
     // 构造响应
     response = "HTTP/1.1 101 Switching Protocols\r\n";

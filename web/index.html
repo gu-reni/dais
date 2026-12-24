@@ -175,7 +175,7 @@ article p{width:fit-content;white-space:pre-wrap;margin:5px 0 0;background:#eff2
 .thread.selected,.thread.selected:hover{background:#4f56cc;color:white}
 .thread i{font:600 17px/30px "Segoe UI";text-align:center;width:30px;background:#ffffff17;border-radius:9px;flex:none}
 .thread span,.person .name,#room h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.thread em{margin-left:auto;font:600 12px/20px system-ui;background:#ccf9ed;color:#183d50;padding:0 6px;border-radius:12px}
+.draftMark{flex:none;color:#ffe2a0;font-size:12px}.thread em{margin-left:auto;font:600 12px/20px system-ui;background:#ccf9ed;color:#183d50;padding:0 6px;border-radius:12px}
 #people{overflow:visible;max-height:none;margin-top:8px}
 .person .avatar{width:30px;height:30px;border-radius:10px;font-size:14px}
 .person .at{margin-left:auto;font:12px monospace;color:#b8c3ef}
@@ -201,6 +201,29 @@ article p{width:fit-content;white-space:pre-wrap;margin:5px 0 0;background:#eff2
 #threads:empty{display:none}
 @media(max-width:840px){.inchat #roster{max-height:calc(100dvh - 145px)}.threadHead{margin:0 0 8px}#groupInfo{padding:8px}}
 @media(max-width:420px){#room header button{font-size:12px;padding:7px}#room h1{font-size:16px}#status{font-size:11px}}
+.joinHeading{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.clusterLink{padding:5px 2px;font-size:13px;color:#4549c4;background:transparent;gap:5px;white-space:nowrap}
+.clusterLink:hover:enabled{color:#292d98;background:#eff0ff}
+#cluster{color:#1c2542;border:0;border-radius:22px;width:min(536px,94vw);padding:26px;max-height:92dvh;box-shadow:0 24px 90px #141b553b;font-size:14px}
+#cluster::backdrop{background:#121c48a1;backdrop-filter:blur(4px)}
+#cluster h2{font-size:21px;margin:0}
+.healthHead,.healthLine,.healthNode,.healthMeta{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.healthHead button{background:#edf0fa;color:#38445e;padding:9px}
+.healthHead button:hover{background:#dee3fe}
+.healthLine{font-size:13px;color:#586689;padding:8px 0 16px;flex-wrap:wrap}
+#healthState,.healthNode strong{color:#08735d;display:flex;align-items:center;gap:7px}
+#healthState:before,.healthNode strong:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+#healthState.warn,.healthNode strong.warn{color:#974900}
+.healthNode{padding:16px 0 12px;border-top:1px solid #e6e9f4}
+.healthNode b{font-size:16px}
+.healthNode strong{font-size:13px}
+.healthGrid{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;border-radius:12px;background:#f3f5fd;padding:14px 0;line-height:1.4}
+.healthGrid div+div{border-left:1px solid #dce1f0}
+.healthGrid b{display:block;font:600 20px/1.2 Consolas,monospace;margin-bottom:5px;color:#31389f}
+.healthGrid span,.healthMeta,#cluster p{font-size:12px;color:#515e7b}
+.healthMeta{margin:10px 0 17px;flex-wrap:wrap;gap:4px}
+#cluster p{margin-top:8px;color:#586585}
+@media(max-width:500px){#cluster{padding:18px}.healthGrid b{font-size:17px}.healthLine{gap:4px}.healthGrid{padding:12px 0}.healthNode{padding:12px 0}.healthMeta{margin-bottom:12px}.joinHeading h1{font-size:25px!important}}
 </style>
 </head>
 <body>
@@ -248,7 +271,7 @@ article p{width:fit-content;white-space:pre-wrap;margin:5px 0 0;background:#eff2
   <a class="nav" href="https://project.djz.asia/"><svg  width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>项目导航</a>
   <form id="login">
     <div class="label">DAIS　/　LIVE CHAT</div>
-    <h1>加入聊天室</h1>
+    <div class="joinHeading"><h1>加入聊天室</h1><button class="clusterLink" type="button" aria-haspopup="dialog" aria-controls="cluster"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M1 10h4l3-7 4 14 3-7h4"/></svg>集群状态</button></div>
     <p class="sub">加入公共频道，选择在线成员单聊或组群。</p>
     <label for="nick">你的昵称</label>
     <div class="field">
@@ -271,7 +294,7 @@ article p{width:fit-content;white-space:pre-wrap;margin:5px 0 0;background:#eff2
     </header>
     <div id="trace" hidden>
       <div class="traceTitle"><strong>消息路径</strong><span id="kind">等待首条消息</span><button id="follow" hidden>跟随最新</button></div><div class="path"><span><svg viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="2" width="36" height="12" rx="4"/><rect x="3" y="18" width="36" height="12" rx="4"/><path d="M9 8h4m-4 16h4m9-16h11m-11 16h11"/></svg><b id="origin">待接收</b><small>发送端</small></span><i></i><span class="storage"><svg viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path fill="#cdf6ec" d="m2 22 19 8 19-8-19-8z"/><path fill="#adf0df" d="m2 16 19 8 19-8-19-8z"/><path fill="#d6faf0" d="m2 10 19 8 19-8-19-8z"/></svg><b id="transport">Redis</b><small id="sequence">等待消息</small></span><i></i><span><svg viewBox="0 0 42 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="2" width="36" height="12" rx="4"/><rect x="3" y="18" width="36" height="12" rx="4"/><path d="M9 8h4m-4 16h4m9-16h11m-11 16h11"/></svg><b id="dest">—</b><small>接收端</small></span></div>
-      <div class="traceFoot"><span id="session"></span><span>仅统计本次会话</span></div>
+      <div class="traceFoot"><span id="session"></span><button class="clusterLink" type="button" aria-haspopup="dialog" aria-controls="cluster"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M1 10h4l3-7 4 14 3-7h4"/></svg>集群状态</button></div>
     </div>
     <div id="routeNote" role="status" hidden></div>
     <dialog id="groups" aria-labelledby="groupHeading">
@@ -302,6 +325,14 @@ article p{width:fit-content;white-space:pre-wrap;margin:5px 0 0;background:#eff2
   </div>
 </section>
 </main>
+<dialog id="cluster" aria-labelledby="clusterTitle">
+  <div class="healthHead"><h2 id="clusterTitle">集群状态</h2>
+    <form method="dialog"><button aria-label="关闭集群状态" autofocus><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 3l10 10M13 3 3 13"/></svg></button></form>
+  </div>
+  <div class="healthLine"><strong id="healthState" role="status"></strong><span id="healthClock"></span></div>
+  <div id="healthRows"></div>
+  <p>每 2 秒刷新。路由切换和超时按网关本次启动累计，切换只统计实际发送请求时更换副本的次数。</p>
+</dialog>
 <script>
 const el = id => document.getElementById(id)
 const main = document.querySelector('main')
@@ -335,7 +366,7 @@ function panel(open=false) {
 el('panel').onclick=()=>panel(!main.classList.contains('show'))
 el('feed').onclick=()=>panel()
 el('text').onfocus=()=>panel()
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!el('history').open&&!el('review').open){panel();if(!el('trace').hidden){openTrace(false);el('traceToggle').focus()}}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!cluster.open&&!el('groups').open&&!el('history').open&&!el('review').open){panel();if(!el('trace').hidden){openTrace(false);el('traceToggle').focus()}}})
 function nearEnd(){
   const feed=el('feed')
   return feed.scrollHeight-feed.clientHeight-feed.scrollTop<52
@@ -406,6 +437,7 @@ function drawTabs(){
     const ambiguous=[...tabs.values()].some(x=>x!==t&&x.title===t.title)
     const title=t.title+(ambiguous&&t.to?' · '+t.to.slice(-4):'')+(t.left?' · 已退出':'')
     b.append(node('i',t.kind==='dm'?'@':t.kind==='group'?'群':'#'),node('span',title))
+    if(t.draft&&t.key!==current&&!t.left)b.append(node('small','草稿','draftMark'))
     if(t.unread)b.append(node('em',String(t.unread)))
     b.onclick=()=>selectTab(t.key)
     buttons.push(b)
@@ -741,11 +773,96 @@ function receiveMessage(ws,msg,offline){
   // A replay can arrive after the previous receipt was lost.
   if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'received',seq:msg.seq}))
 }
+const wsAddress = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + new URL('./ws', location.href).pathname
+const cluster=el('cluster')
+let monitor=null, refreshTimer, lastSample=0
+function healthLabel(text,warn){
+  el('healthState').textContent=text
+  el('healthState').classList.toggle('warn',warn)
+}
+function drawHealth(msg){
+  if(!cluster.open||!msg.via)return
+  lastSample=Date.now()
+  const rows=el('healthRows')
+  rows.replaceChildren()
+  let degraded=false
+  for(const name of Object.keys(msg.nodes).sort()){
+    const row=msg.nodes[name]
+    const head=node('div','','healthNode')
+    head.append(node('b','网关 '+name+(name===msg.via?' · 当前连接':'')))
+    rows.append(head)
+    if(!row){
+      head.append(node('strong','暂无心跳','warn'))
+      degraded=true
+      continue
+    }
+    const [live,expected,route,inflight,changes,timeouts,accepted,online,notice]=row
+    const warn=live<expected||!notice
+    degraded=degraded||warn
+    head.append(node('strong',!expected?'进程内路由':!live?'定向消息等待恢复':
+      '路由 R'+route+' · '+live+' 个副本可用',warn?'warn':''))
+    const grid=node('div','','healthGrid')
+    for(const [title,value] of [['在线人数',online],['待回执',inflight],['路由切换',changes],['超时断开',timeouts]]){
+      const cell=node('div')
+      cell.append(node('b',String(value)),node('span',title))
+      grid.append(cell)
+    }
+    const meta=node('div','','healthMeta')
+    meta.append(node('span',notice?'Redis 订阅正常':'Redis 轮询补收'),
+                node('span',expected?'RPC 已确认 '+accepted+' 次':'网关直接投递'))
+    rows.append(grid,meta)
+  }
+  healthLabel(degraded?'部分服务降级':'服务正常',degraded)
+  el('healthClock').textContent='更新于 '+new Date().toLocaleTimeString('zh-CN',{hour12:false})
+}
+function refreshHealth(){
+  if(!cluster.open)return
+  if(Date.now()-lastSample>6500){
+    el('healthRows').replaceChildren()
+    healthLabel('暂时无法获取状态，正在重试',true)
+    el('healthClock').textContent=''
+    if(monitor){monitor.close();monitor=null}
+    lastSample=Date.now()
+  }
+  const ask=ws=>{
+    if(ws.readyState===WebSocket.OPEN)ws.send('{"type":"topology"}')
+  }
+  if(online&&socket){ask(socket);return}
+  if(monitor){
+    if(monitor.readyState===WebSocket.OPEN)monitor.send('{"type":"ping"}')
+    ask(monitor)
+    return
+  }
+  const ws=monitor=new WebSocket(wsAddress)
+  ws.onopen=()=>ask(ws)
+  ws.onmessage=e=>{
+    if(ws!==monitor)return
+    const msg=JSON.parse(e.data)
+    if(msg.type==='topology')drawHealth(msg)
+  }
+  ws.onclose=()=>{if(ws===monitor)monitor=null}
+}
+for(const link of document.querySelectorAll('.clusterLink')){
+  link.onclick=()=>{
+    el('healthRows').replaceChildren()
+    el('healthClock').textContent=''
+    healthLabel('正在读取网关状态…',true)
+    cluster.showModal()
+    lastSample=Date.now()
+    refreshHealth()
+    refreshTimer=setInterval(refreshHealth,2000)
+  }
+}
+cluster.onclose=()=>{
+  clearInterval(refreshTimer)
+  if(monitor)monitor.close()
+  monitor=null
+}
 function connect(nickname,reconnect=false){
   if(socket||!nickname)return
   clearTimeout(retryTimer)
   if(reconnect)el('reconnect').textContent='正在重新连接…'
-  const ws = socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + new URL('./ws', location.href).pathname)
+  const ws = socket = new WebSocket(wsAddress)
   timeout=setTimeout(()=>retry(ws),8000)
   ws.onopen=()=>{
     if(ws===socket)ws.send(JSON.stringify({type:'join',nickname,resume:resumeId(nickname),session,reconnect,afterMail}))
@@ -754,6 +871,7 @@ function connect(nickname,reconnect=false){
   ws.onmessage=event=>{
     if(ws!==socket)return
     const msg=JSON.parse(event.data)
+    if(msg.type==='topology'){drawHealth(msg);return}
     if(msg.type==='unavailable'){retry(ws);return}
     if(msg.type==='error'){
       if(me){retry(ws);return}

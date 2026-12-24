@@ -6,10 +6,13 @@ After=network.target redis.service
 Type=simple
 # 替换 <部署路径> 为实际项目根目录
 WorkingDirectory=<部署路径>/dais
-ExecStart=<部署路径>/dais/gateway/build/gateway <部署路径>/dais/gateway/config.json
+ExecStart=<部署路径>/dais/build/gateway <部署路径>/dais/gateway/config.json
 Restart=always
 RestartSec=5
-User=root
+DynamicUser=yes
+Environment=BIND_ADDRESS=127.0.0.1
+NoNewPrivileges=yes
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target
