@@ -4,7 +4,7 @@
 
 **先想一个问题**　如果把消息写入公共流，再让阿辰的页面把它隐藏，阿辰打开浏览器的网络面板会看到什么？这就是为什么收件范围必须由服务器决定。
 
-[项目首页](../README.md) · [服务端入口](../gateway/src/main.cpp) · [路由脚本](../gateway/include/Routing.h) · [浏览器实验](../tests/routing.py)
+[独立路由进程、协议与故障演练](router.md) · [项目首页](../README.md) · [服务端入口](../gateway/src/main.cpp) · [路由脚本](../gateway/include/Routing.h) · [浏览器实验](../tests/routing.py)
 
 ## 1. 从一条消息读源码
 
@@ -12,13 +12,16 @@
 sequenceDiagram
     participant L as 林夏
     participant A as 网关 A
+    participant S as 路由进程
     participant R as Redis 主节点
     participant B as 网关 B
     participant D as 小戴
     L->>A: route / dm，接收方 uid、消息 id、正文
-    A->>R: 校验发送租约、查重、查地址
+    A->>S: Protobuf 定向请求
+    S->>R: 校验发送租约、查重、查地址
     R->>R: 写入双方收件箱，更新目标网关计数
-    R-->>A: 缓存并返回 routed
+    R-->>S: 缓存并返回投递结果
+    S-->>A: 按调用编号回复
     A-->>L: 已接收
     R-->>B: 通知 B 读取收件箱，不包含正文
     B->>R: 携带本地租约和位置批量读取
@@ -26,7 +29,7 @@ sequenceDiagram
     B-->>D: mail，收件箱序号、发送网关、正文
 ```
 
-按下面的顺序各读一个函数。第一遍可以先跳过 epoll 和 WebSocket 帧解析。
+上图采用线上独立进程模式。省略套接字配置时，网关直接调用同一份路由逻辑。按下面的顺序各读一个函数。第一遍可以先跳过 epoll 和 WebSocket 帧解析。
 
 | 顺序 | 入口 | 需要回答的问题 |
 | --- | --- | --- |
@@ -93,7 +96,7 @@ Lua 脚本避免其他客户端在检查成员与写入之间插入操作。它�
 在独立 Linux 环境按 [README](../README.md) 编译网关，安装 Bash、Redis、Nginx、Python Playwright 和 Google Chrome，确认本机 18544 至 18547 空闲。在仓库根目录运行：
 
 ```bash
-python3 tests/routing.py ./build/gateway
+DAIS_TEST_RPC=1 python3 tests/routing.py ./build/gateway
 python3 tests/failover.py ./build/gateway
 python3 tests/cluster/history.py ./build/gateway
 ```

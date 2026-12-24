@@ -14,7 +14,7 @@ bool token(const std::string& s) {
 constexpr auto expired = R"({"type":"error","msg":"Session expired"})";
 }
 
-ChatRoom::ChatRoom(RedisClient& redis) : redis_(redis) {
+ChatRoom::ChatRoom(RedisClient& redis, dais::RouteClient& router) : redis_(redis), router_(router) {
     node_ = std::getenv("DAIS_NODE") ? std::getenv("DAIS_NODE") : "A";
 }
 
@@ -178,44 +178,64 @@ void ChatRoom::history(int fd, long long before, const Send& send) {
 
 void ChatRoom::route(int fd, const std::string& raw, const Send& send) {
     const auto it=clients_.find(fd);
-    if(it==clients_.end()) return;
+    if (it==clients_.end()) return;
     const auto& c=it->second;
     const auto cmd=json::parse(raw);
     const auto id=cmd.value("id",std::string{});
-    auto reject=[&](const std::string& reason){
-        send(fd,json{{"type","route_error"},{"id",id},{"reason",reason}}.dump());
+    auto invalid=[&]{
+        send(fd,json{{"type","route_error"},{"id",id},{"reason","invalid"}}.dump());
     };
-    if(c.uid.empty() || !token(id)) return reject("invalid");
-    auto address=[](const std::string& key){
-        return !key.empty() && key.size()<=40 &&
-            key.find_first_not_of("0123456789-")==std::string::npos;
-    };
+    if (c.uid.empty() || !token(id)) return invalid();
+    using Request=dais::rpc::RouteRequest;
+    Request req;
+    req.set_message_id(id);
+    req.set_sender(c.uid);
+    req.set_nickname(c.name);
+    req.set_lease(c.lease);
+    req.set_node(node_);
     const auto op=cmd.value("op",std::string{});
-    json msg={{"type","mail"},{"id",id},{"op",op},{"sender",c.uid},
-              {"nickname",c.name},{"node",node_},{"time",get_timestamp()}};
-    if(op=="create") {
-        auto invite=cmd.value("invite",json::array());
-        auto title=cmd.value("title",std::string{});
-        if(!invite.is_array() || invite.size()<2 || invite.size()>7 ||
-           title.empty() || title.size()>80) return reject("invalid");
-        for(const auto& key:invite)
-            if(!key.is_string() || !address(key.get<std::string>())) return reject("invalid");
-        msg["invite"]=invite;
-        msg["title"]=title;
+    if (op=="create") {
+        req.set_op(Request::CREATE);
+        const auto invite=cmd.value("invite",json::array());
+        if (!invite.is_array() || invite.size()>7) return invalid();
+        for (const auto& item:invite) {
+            if (!item.is_string()) return invalid();
+            req.add_invite(item.get<std::string>());
+        }
+        req.set_title(cmd.value("title",std::string{}));
     } else {
-        auto to=cmd.value("to",std::string{});
-        if(!address(to)) return reject("invalid");
-        msg["to"]=to;
-        if(op=="dm" || op=="group") {
-            auto body=cmd.value("content",std::string{});
-            if(body.empty() || body.size()>1600) return reject("invalid");
-            msg["content"]=body;
-        } else if(op!="leave") return reject("invalid");
+        if (op=="dm") req.set_op(Request::DIRECT);
+        else if (op=="group") req.set_op(Request::GROUP);
+        else if (op=="leave") req.set_op(Request::LEAVE);
+        else return invalid();
+        req.set_target(cmd.value("to",std::string{}));
+        if (op!="leave") req.set_content(cmd.value("content",std::string{}));
     }
-    auto reply=redis_.route(c.name,c.lease,c.uid+":"+id,msg.dump());
-    if(reply=="expired") send(fd,expired);
-    else if(!reply.empty() && reply.front()=='{') send(fd,reply);
-    else reject(reply);
+    if (!router_.remote()) {
+        route_done(fd,c.lease,dais::dispatch(redis_,req),send);
+    } else if (!router_.submit(fd,req)) {
+        send(fd,json{{"type","busy"},{"id",id}}.dump());
+    }
+}
+
+void ChatRoom::route_done(int fd, const std::string& lease, const dais::rpc::RouteReply& reply,
+                          const Send& send) {
+    const auto it=clients_.find(fd);
+    if (it==clients_.end() || it->second.lease!=lease) return;
+    using Reply=dais::rpc::RouteReply;
+    const auto& id=reply.message_id();
+    std::string reason;
+    switch (reply.status()) {
+    case Reply::ACCEPTED:
+        return send(fd,json{{"type","routed"},{"id",id},{"to",reply.target()}}.dump());
+    case Reply::EXPIRED: return send(fd,expired);
+    case Reply::UNAVAILABLE: reason="unavailable";break;
+    case Reply::FORBIDDEN: reason="forbidden";break;
+    case Reply::LIMIT: reason="limit";break;
+    case Reply::INVALID: reason="invalid";break;
+    default: return send(fd,json{{"type","busy"},{"id",id}}.dump());
+    }
+    send(fd,json{{"type","route_error"},{"id",id},{"reason",reason}}.dump());
 }
 
 void ChatRoom::sync_mail(const Send& send, bool notified) {

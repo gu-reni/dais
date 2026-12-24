@@ -4,13 +4,15 @@ set -euo pipefail
 export BIND_ADDRESS=127.0.0.1
 gateway=$(realpath "$1")
 test -x "$gateway"
+unset DAIS_ROUTER_SOCKET
 lab=$(mktemp -d)
 cd "$lab"
 cleanup() {
+  if [[ -n "${router:-}" ]]; then kill -CONT "$router" 2>/dev/null || true; fi
   for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
   wait || true
   cd /
-  rm -f -- "$lab"/{A.json,B.json,nginx.conf,nginx.pid}
+  rm -f -- "$lab"/{A.json,B.json,nginx.conf,nginx.pid,router.sock,router.sock.lock}
   rmdir "$lab"/{body,proxy,fastcgi,uwsgi,scgi} 2>/dev/null || true
   rmdir "$lab" 2>/dev/null || true
 }
@@ -28,6 +30,15 @@ start_store
 for n in A:18544 B:18545;do
   printf '{"port":%s,"redis_host":"127.0.0.1","redis_port":18546}\n' "${n#*:}" > "${n%:*}.json"
 done
+start_router(){
+  export DAIS_ROUTER_SOCKET="$lab/router.sock"
+  "$(dirname "$gateway")/dais-router" A.json >&2 &
+  router=$!
+  sleep .35
+  kill -0 "$router"
+  test -S "$DAIS_ROUTER_SOCKET"
+}
+if [[ "${DAIS_TEST_RPC:-0}" = 1 ]]; then start_router;fi
 DAIS_NODE=A "$gateway" A.json >/dev/null &
 a=$!
 DAIS_NODE=B "$gateway" B.json >/dev/null &
@@ -66,6 +77,10 @@ kill -0 "$a" "$b" "$proxy"
 echo ready
 while read -r action;do
   case "$action" in
+    pause-router) kill -STOP "$router" ;;
+    resume-router) kill -CONT "$router" ;;
+    stop-router) kill -KILL "$router"; wait "$router" 2>/dev/null || true; unset router ;;
+    start-router) start_router ;;
     crash-a) kill -KILL "$a"; wait "$a" 2>/dev/null || true ;;
     stop-store) kill "$store"; wait "$store" ;;
     restart-store) start_store; kill -0 "$b" ;;

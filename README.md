@@ -2,7 +2,9 @@
 
 [在线体验](https://project.djz.asia/im/) · [浏览器回归测试](tests/reconnect.py) · [网关代码](gateway/src/)
 
-[消息路由学习笔记](docs/routing.md) · [四人跨网关测试](tests/routing.py) · [群聊手机截图](docs/group.png)
+[独立路由服务与故障实验](docs/router.md) · [消息路由学习笔记](docs/routing.md) · [四人跨网关测试](tests/routing.py) · [群聊手机截图](docs/group.png)
+
+在线演示由两个 WebSocket 网关和独立的 C++ 路由进程组成。单聊、群聊通过本机 Unix 域套接字传输 [Protobuf 请求](gateway/proto/route.proto)，网关用 epoll 异步接收回复。公共频道可以在路由进程重启期间继续收发。点击定向消息的编号，可查看 [实际处理路径](docs/rpc-mobile.png)。
 
 ## 体验单聊和群聊
 
@@ -78,7 +80,7 @@ flowchart LR
 
 ## 本地启动两个网关
 
-在 Linux 仓库根目录执行。需要 CMake、C++17、OpenSSL 和 hiredis 开发包，以及独立的 Redis 7 测试实例。网页随 CMake 构建嵌入网关，改动 [web/index.html](web/index.html) 后重新构建即可。
+在 Linux 仓库根目录执行。需要 CMake、C++17、OpenSSL、hiredis 和 Protobuf 开发包（含 protoc 与 libprotobuf-lite），以及独立的 Redis 7 测试实例。网页随 CMake 构建嵌入网关，改动 [web/index.html](web/index.html) 后重新构建即可。
 
 ```bash
 cmake -S gateway -B build
@@ -89,7 +91,7 @@ done
 redis-server --bind 127.0.0.1 --port 18437 --save "" --appendonly no
 ```
 
-另开两个终端，各运行一行。打开两个地址，用不同昵称登录后互发消息。
+默认在网关进程内运行路由逻辑。若想与线上部署一致，请改按[独立服务启动步骤](docs/router.md#本地运行与验证)启动。以下为默认模式，另开两个终端，各运行一行。打开两个地址，用不同昵称登录后互发消息。
 
 ```bash
 BIND_ADDRESS=127.0.0.1 DAIS_NODE=A ./build/gateway build/18436.json
@@ -110,8 +112,9 @@ DAIS_TEST_URL=http://127.0.0.1:18436/ DAIS_TEST_URL_B=http://127.0.0.1:18435/ py
 
 ```bash
 python3 tests/failover.py ./build/gateway
-python3 tests/routing.py ./build/gateway
+DAIS_TEST_RPC=1 python3 tests/routing.py ./build/gateway
+python3 tests/rpc_outage.py ./build/gateway
 python3 tests/cluster/history.py ./build/gateway
 ```
 
-[测试环境脚本](tests/fault_lab.sh) 只管理自己启动的两个临时网关、Redis 和 Nginx 进程。浏览器模拟丢失发送确认和收件回执，检查断开后的重放、草稿保留、单独丢失 ACK 时的超时重试，以及 A 进程被强制终止后 B 的接管行为。最后停止并重新启动无持久化的测试 Redis，检查未确认消息与离线队列分开处理。
+[测试环境脚本](tests/fault_lab.sh) 只管理自己启动的两个临时网关、可选的路由进程、Redis 和 Nginx 进程。浏览器模拟丢失发送确认和收件回执，检查断开后的重放、草稿保留、单独丢失 ACK 时的超时重试，以及 A 进程被强制终止后 B 的接管行为。最后停止并重新启动无持久化的测试 Redis，检查未确认消息与离线队列分开处理。

@@ -27,9 +27,13 @@ inline constexpr auto directory = R"lua(
 inline constexpr auto publish = R"lua(
     redis.replicate_commands()
     if redis.call('GET',KEYS[1]) ~= ARGV[1] then return 'expired' end
+    local msg = cjson.decode(ARGV[2])
+    local active = redis.call('GET','dais:where:'..msg.nickname)
+    if not active then return 'expired' end
+    local origin = cjson.decode(active)
+    if origin.uid ~= msg.sender or origin.node ~= msg.node then return 'expired' end
     local cached = redis.call('GET',KEYS[2])
     if cached then return cached end
-    local msg = cjson.decode(ARGV[2])
     local function lookup(uid)
         local value = redis.call('GET','dais:addr:'..uid)
         if value then return cjson.decode(value) end

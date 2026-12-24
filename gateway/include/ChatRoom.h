@@ -1,5 +1,6 @@
 #pragma once
 #include "RedisClient.h"
+#include "RouteRpc.h"
 #include <functional>
 #include <optional>
 #include <unordered_map>
@@ -7,7 +8,8 @@
 class ChatRoom {
 public:
     using Send = std::function<void(int, const std::string&)>;
-    explicit ChatRoom(RedisClient& redis);
+    ChatRoom(RedisClient& redis, dais::RouteClient& router);
+    void route_done(int fd,const std::string& lease,const dais::rpc::RouteReply& reply,const Send& send);
     void handle_join(const std::string& nickname, int fd, const Send& send,
                      const std::string& resume, const std::string& session, bool reconnect, long long after_mail);
     void handle_chat(int fd, const std::string& content, const std::string& id, const Send& send);
@@ -31,6 +33,7 @@ private:
     void broadcast(const std::string& message, const Send& send);
     std::string get_timestamp();
     RedisClient& redis_;
+    dais::RouteClient& router_;
     std::string node_;
     std::unordered_map<int, Client> clients_;
     std::unordered_set<std::string> members_;

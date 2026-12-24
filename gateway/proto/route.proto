@@ -1,0 +1,40 @@
+syntax = "proto3";
+package dais.rpc;
+option optimize_for = LITE_RUNTIME;
+
+// One request/response pair per call on a local SOCK_SEQPACKET connection.
+// call_id belongs to the gateway. message_id survives browser retries.
+message RouteRequest {
+  uint64 call_id = 1;
+  string message_id = 2;
+  string sender = 3;
+  string nickname = 4;
+  string lease = 5;
+  string node = 6;
+  enum Operation { UNKNOWN = 0; DIRECT = 1; CREATE = 2; GROUP = 3; LEAVE = 4; }
+  Operation op = 7;
+  string target = 8;
+  string content = 9;
+  string title = 10;
+  repeated string invite = 11;
+}
+
+message RouteReply {
+  uint64 call_id = 1;
+  string message_id = 2;
+  enum Status {
+    RETRY = 0;
+    ACCEPTED = 1;
+    INVALID = 2;
+    EXPIRED = 3;
+    UNAVAILABLE = 4;
+    FORBIDDEN = 5;
+    LIMIT = 6;
+  }
+  Status status = 3;
+  string target = 4;
+}
+
+service Router {
+  rpc Route(RouteRequest) returns (RouteReply);
+}

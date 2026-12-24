@@ -5,6 +5,7 @@
 #include "WebSocket.h"
 #include "RedisClient.h"
 #include "ChatRoom.h"
+#include "Config.h"
 #include <sys/epoll.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -49,49 +50,6 @@ int set_nonblocking(int fd) {
         return -1;
     }
     return 0;
-}
-
-struct Config {
-    int port = 8084;
-    std::string redis_host = "localhost";
-    int redis_port = 6379;
-    std::vector<RedisClient::Endpoint> sentinels;
-};
-
-bool load_config(const std::string& config_file, Config& config) {
-    std::ifstream file(config_file);
-    if (!file.is_open()) {
-        LOG_ERROR("Failed to open config file: " + config_file);
-        return false;
-    }
-
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    std::string content = buffer.str();
-
-    try {
-        json root = json::parse(content);
-        if (root.contains("port")) config.port = root["port"];
-        if (root.contains("redis_host")) config.redis_host = root["redis_host"];
-        if (root.contains("redis_port")) config.redis_port = root["redis_port"];
-        if (root.contains("redis_sentinels")) {
-            const auto& list=root.at("redis_sentinels");
-            if (!list.is_array() || list.size()!=3) return false;
-            std::set<RedisClient::Endpoint> unique;
-            for (const auto& entry : list) {
-                auto host=entry.at("host").get<std::string>();
-                int port=entry.at("port").get<int>();
-                in_addr ip{};
-                if (port<1 || port>65535 || inet_pton(AF_INET,host.c_str(),&ip)!=1 ||
-                    !unique.emplace(host,port).second) return false;
-                config.sentinels.emplace_back(host,port);
-            }
-        }
-    } catch (const json::exception& e) {
-        LOG_ERROR("Failed to parse config file: " + std::string(e.what()));
-        return false;
-    }
-    return true;
 }
 
 std::string get_http_response(const std::string& content, const std::string& content_type = "text/html") {
@@ -144,7 +102,8 @@ int main(int argc, char* argv[]) {
     Config config;
     if (argc > 1) {
         if (!load_config(argv[1], config)) {
-            LOG_ERROR("Failed to load config, using default values");
+            LOG_ERROR("Failed to load gateway config");
+            return 1;
         }
     }
 
@@ -159,7 +118,6 @@ int main(int argc, char* argv[]) {
     bool ready = redis.connect();
     auto retryAt = std::chrono::steady_clock::now() + std::chrono::seconds(1);
 
-    ChatRoom chat_room(redis);
 
     int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (listen_fd < 0) {
@@ -217,6 +175,8 @@ int main(int argc, char* argv[]) {
     std::unordered_map<int, std::shared_ptr<Connection>> connections;
     int64_t event_count = 0;
     using Clock = std::chrono::steady_clock;
+    dais::RouteClient router(epoll_fd);
+    ChatRoom chat_room(redis,router);
     auto next_sync = Clock::now();
     auto next_check = next_sync;
     auto subscribe_at = next_sync;
@@ -237,6 +197,10 @@ int main(int argc, char* argv[]) {
         epoll_ctl(epoll_fd, EPOLL_CTL_MOD, fd, &ev);
     };
 
+    const dais::RouteClient::Complete complete=[&](int client,const std::string& lease,
+                                                const dais::rpc::RouteReply& reply) {
+        chat_room.route_done(client,lease,reply,queue);
+    };
     struct epoll_event events[MAX_EVENTS];
     while (true) {
       try {
@@ -280,6 +244,10 @@ int main(int argc, char* argv[]) {
             int fd = events[i].data.fd;
             ++event_count;
 
+            if (fd == router.fd()) {
+                router.receive(complete);
+                continue;
+            }
             if (fd == notice_fd) {
                 if ((events[i].events & (EPOLLERR|EPOLLHUP)) ||
                     !redis.notifications(public_hint,mail_hint)) {
@@ -518,6 +486,7 @@ int main(int argc, char* argv[]) {
         }
 
         if (Clock::now() >= next_sync) {
+            router.expire(complete);
             if (ready) chat_room.sync(queue);
             next_sync = Clock::now() + std::chrono::milliseconds(60);
         } else if (ready && (public_hint || mail_hint)) {
@@ -547,6 +516,7 @@ int main(int argc, char* argv[]) {
         LOG_ERROR(e.what());
         for (const auto& entry : connections) close(entry.first);
         connections.clear();
+        router.reset();
         chat_room.reset();
         redis.disconnect();
         notice_fd=-1;
