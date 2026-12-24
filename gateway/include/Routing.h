@@ -102,13 +102,16 @@ inline constexpr auto publish = R"lua(
         local addr=lookup(user)
         if addr then nodes[addr.node]=true end
     end
-    for node in pairs(nodes) do redis.call('INCR','dais:wake:'..node) end
+    for node in pairs(nodes) do
+        redis.call('INCR','dais:wake:'..node)
+        redis.pcall('PUBLISH','dais:notify:mail:'..node,'1')
+    end
     local reply=cjson.encode({type='routed',id=msg.id,to=msg.to})
     redis.call('SET',KEYS[2],reply,'EX',120)
     return reply
 )lua";
 
-// A gateway polls only its own wake counter. A batch checks the current
+// Hints and fallback counters are per gateway. A batch checks the current
 // leases and reads at most eight entries per local user. No foreign payloads.
 inline constexpr auto pull = R"lua(
     local result={}

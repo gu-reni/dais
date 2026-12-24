@@ -15,6 +15,9 @@ public:
     using Endpoint = std::pair<std::string, int>;
     RedisClient(const std::string& host, int port, std::vector<Endpoint> sentinels = {});
     void verify_primary();
+    int subscribe(const std::string& node);
+    void unsubscribe();
+    bool notifications(bool& broadcast, bool& mail);
     std::vector<Entry> history(long long before);
     ~RedisClient();
     bool connect();
@@ -48,4 +51,5 @@ private:
     std::string host_, epoch_;
     int port_;
     void* context_;
+    void* subscriber_ = nullptr;
 };

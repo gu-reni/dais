@@ -3,6 +3,8 @@
 #include <hiredis/hiredis.h>
 #include <memory>
 #include <map>
+#include <cerrno>
+#include <sys/socket.h>
 #include <cstdlib>
 #include <arpa/inet.h>
 #include <random>
@@ -90,7 +92,66 @@ bool RedisClient::connect() {
         return false;
     }
 }
+
+// This socket only carries wakeups. Never switch the command socket to
+// subscription mode. Its lifetime follows the selected primary.
+void RedisClient::unsubscribe() {
+    if (subscriber_) redisFree(static_cast<redisContext*>(subscriber_));
+    subscriber_ = nullptr;
+}
+
+int RedisClient::subscribe(const std::string& node) {
+    unsubscribe();
+    timeval limit{0, 150000};
+    std::unique_ptr<redisContext, decltype(&redisFree)> ctx(
+        redisConnectWithTimeout(active_.first.c_str(),active_.second,limit),redisFree);
+    if (!ctx || ctx->err || redisSetTimeout(ctx.get(),limit)!=REDIS_OK) return -1;
+    try {
+        authenticate(ctx.get());
+        const auto inbox="dais:notify:mail:"+node;
+        auto first=call(ctx.get(),"SUBSCRIBE dais:notify:public %s",inbox.c_str());
+        auto ack=[](const Reply& r, const std::string& channel) {
+            return r && r->type==REDIS_REPLY_ARRAY && r->elements==3 &&
+                r->element[0]->str && std::string(r->element[0]->str)=="subscribe" &&
+                r->element[1]->str && r->element[1]->str==channel;
+        };
+        if (!ack(first,"dais:notify:public")) return -1;
+        void* raw=nullptr;
+        if (redisGetReply(ctx.get(),&raw)!=REDIS_OK) return -1;
+        Reply second(static_cast<redisReply*>(raw),freeReplyObject);
+        if (!ack(second,inbox)) return -1;
+    } catch (const StoreFailure&) {
+        return -1;
+    }
+    const int fd=ctx->fd;
+    subscriber_=ctx.release();
+    return fd;
+}
+
+// Level-triggered epoll: consume one bounded chunk per turn. hiredis retains
+// partial frames. Collapse a burst into at most one pull for each stream kind.
+bool RedisClient::notifications(bool& broadcast, bool& mail) {
+    auto* ctx=static_cast<redisContext*>(subscriber_);
+    if (!ctx) return false;
+    char data[16384];
+    const auto n=recv(ctx->fd,data,sizeof(data),MSG_DONTWAIT);
+    if (n<0) return errno==EAGAIN || errno==EWOULDBLOCK || errno==EINTR;
+    if (!n || redisReaderFeed(ctx->reader,data,n)!=REDIS_OK) return false;
+    for (;;) {
+        void* raw=nullptr;
+        if (redisGetReplyFromReader(ctx,&raw)!=REDIS_OK) return false;
+        if (!raw) return true;
+        Reply r(static_cast<redisReply*>(raw),freeReplyObject);
+        if (r->type!=REDIS_REPLY_ARRAY || r->elements!=3 ||
+            !r->element[0]->str || !r->element[1]->str ||
+            std::string(r->element[0]->str)!="message") return false;
+        if (std::string(r->element[1]->str)=="dais:notify:public") broadcast=true;
+        else mail=true;
+    }
+}
+
 void RedisClient::disconnect() {
+    unsubscribe();
     if (context_) redisFree(static_cast<redisContext*>(context_));
     context_ = nullptr;
 }
@@ -180,6 +241,7 @@ long long RedisClient::publish(const std::string& name, const std::string& lease
         redis.call('XADD',KEYS[2],'MAXLEN',256,id..'-0','body',ARGV[2])
         redis.call('EXPIRE',KEYS[2],604800)
         if ARGV[3] == '1' then redis.call('SET',KEYS[4],id,'EX',120) end
+        redis.pcall('PUBLISH','dais:notify:public','1')
         return id
     )";
     return call(context_, "EVAL %s 4 dais:seq dais:stream dais:owner:%s dais:sent:%s %s %b %d",

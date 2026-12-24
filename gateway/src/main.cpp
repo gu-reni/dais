@@ -219,6 +219,8 @@ int main(int argc, char* argv[]) {
     using Clock = std::chrono::steady_clock;
     auto next_sync = Clock::now();
     auto next_check = next_sync;
+    auto subscribe_at = next_sync;
+    int notice_fd = -1;
     auto queue = [&connections, epoll_fd](int fd, const std::string& message) {
         auto it = connections.find(fd);
         if (it == connections.end() || it->second->close_expected) return;
@@ -247,7 +249,28 @@ int main(int argc, char* argv[]) {
             redis.verify_primary();
             next_check=Clock::now()+std::chrono::seconds(3);
         }
-        int nfds = epoll_wait(epoll_fd, events, MAX_EVENTS, 60);
+        if (ready && notice_fd<0 && Clock::now()>=subscribe_at) {
+            notice_fd=redis.subscribe(chat_room.node());
+            if (notice_fd>=0) {
+                epoll_event notice{};
+                notice.events=EPOLLIN;
+                notice.data.fd=notice_fd;
+                if (epoll_ctl(epoll_fd,EPOLL_CTL_ADD,notice_fd,&notice)<0) {
+                    redis.unsubscribe();
+                    notice_fd=-1;
+                }
+            }
+            subscribe_at=Clock::now()+std::chrono::seconds(3);
+            if (notice_fd>=0) {
+                LOG_INFO("Redis notifications connected");
+                next_sync=Clock::now();
+            } else LOG_ERROR("Redis notifications unavailable, polling streams");
+        }
+        bool public_hint=false, mail_hint=false;
+        // Bound the wait by the remaining time, even after other I/O.
+        auto remaining=std::chrono::ceil<std::chrono::milliseconds>(next_sync-Clock::now());
+        int nfds = epoll_wait(epoll_fd, events, MAX_EVENTS,
+                              remaining.count()>0 ? static_cast<int>(remaining.count()) : 0);
         if (nfds < 0) {
             LOG_ERROR("epoll_wait failed");
             break;
@@ -257,6 +280,18 @@ int main(int argc, char* argv[]) {
             int fd = events[i].data.fd;
             ++event_count;
 
+            if (fd == notice_fd) {
+                if ((events[i].events & (EPOLLERR|EPOLLHUP)) ||
+                    !redis.notifications(public_hint,mail_hint)) {
+                    // Closing the dedicated descriptor also removes it from epoll.
+                    redis.unsubscribe();
+                    notice_fd=-1;
+                    subscribe_at=Clock::now()+std::chrono::seconds(3);
+                    next_sync=Clock::now();
+                    LOG_ERROR("Redis notifications lost, polling streams");
+                }
+                continue;
+            }
             if (fd == listen_fd) {
                 if (connections.size() >= MAX_CONNECTIONS) {
                     LOG_ERROR("Max connections reached, rejecting new connection");
@@ -485,6 +520,8 @@ int main(int argc, char* argv[]) {
         if (Clock::now() >= next_sync) {
             if (ready) chat_room.sync(queue);
             next_sync = Clock::now() + std::chrono::milliseconds(60);
+        } else if (ready && (public_hint || mail_hint)) {
+            chat_room.on_notice(public_hint,mail_hint,queue);
         }
         time_t now = time(nullptr);
         for (auto it = connections.begin(); it != connections.end();) {
@@ -512,6 +549,8 @@ int main(int argc, char* argv[]) {
         connections.clear();
         chat_room.reset();
         redis.disconnect();
+        notice_fd=-1;
+        subscribe_at=Clock::now();
         ready = false;
         retryAt = Clock::now() + std::chrono::seconds(1);
       }

@@ -1,0 +1,277 @@
+{
+  "base-1": {
+    "subscribers": 0,
+    "stats": {
+      "measure-public": {
+        "sent": 50,
+        "expected": 300,
+        "acks": 50,
+        "delivered": 300,
+        "cross": 150,
+        "p50": 39.28,
+        "p95": 63.39,
+        "p99": 64.59
+      },
+      "measure-dm": {
+        "sent": 50,
+        "expected": 100,
+        "acks": 50,
+        "delivered": 100,
+        "cross": 50,
+        "p50": 30.82,
+        "p95": 64.65,
+        "p99": 64.88
+      },
+      "measure-group": {
+        "sent": 50,
+        "expected": 200,
+        "acks": 50,
+        "delivered": 200,
+        "cross": 100,
+        "p50": 35.19,
+        "p95": 63.05,
+        "p99": 64.78
+      }
+    }
+  },
+  "base-2": {
+    "subscribers": 0,
+    "stats": {
+      "measure-public": {
+        "sent": 50,
+        "expected": 300,
+        "acks": 50,
+        "delivered": 300,
+        "cross": 150,
+        "p50": 39.73,
+        "p95": 63.29,
+        "p99": 65.07
+      },
+      "measure-dm": {
+        "sent": 50,
+        "expected": 100,
+        "acks": 50,
+        "delivered": 100,
+        "cross": 50,
+        "p50": 28.63,
+        "p95": 63.44,
+        "p99": 63.53
+      },
+      "measure-group": {
+        "sent": 50,
+        "expected": 200,
+        "acks": 50,
+        "delivered": 200,
+        "cross": 100,
+        "p50": 33.44,
+        "p95": 56.19,
+        "p99": 58.19
+      }
+    }
+  },
+  "base-3": {
+    "subscribers": 0,
+    "stats": {
+      "measure-public": {
+        "sent": 50,
+        "expected": 300,
+        "acks": 50,
+        "delivered": 300,
+        "cross": 150,
+        "p50": 31.74,
+        "p95": 61.92,
+        "p99": 63.35
+      },
+      "measure-dm": {
+        "sent": 50,
+        "expected": 100,
+        "acks": 50,
+        "delivered": 100,
+        "cross": 50,
+        "p50": 35.6,
+        "p95": 63.93,
+        "p99": 64.23
+      },
+      "measure-group": {
+        "sent": 50,
+        "expected": 200,
+        "acks": 50,
+        "delivered": 200,
+        "cross": 100,
+        "p50": 30.07,
+        "p95": 61.29,
+        "p99": 65.71
+      }
+    }
+  },
+  "next-1": {
+    "subscribers": 2,
+    "stats": {
+      "measure-public": {
+        "sent": 50,
+        "expected": 300,
+        "acks": 50,
+        "delivered": 300,
+        "cross": 150,
+        "p50": 3.13,
+        "p95": 4.41,
+        "p99": 5.87
+      },
+      "measure-dm": {
+        "sent": 50,
+        "expected": 100,
+        "acks": 50,
+        "delivered": 100,
+        "cross": 50,
+        "p50": 2.67,
+        "p95": 3.1,
+        "p99": 3.23
+      },
+      "measure-group": {
+        "sent": 50,
+        "expected": 200,
+        "acks": 50,
+        "delivered": 200,
+        "cross": 100,
+        "p50": 3.26,
+        "p95": 4.2,
+        "p99": 4.9
+      }
+    }
+  },
+  "next-2": {
+    "subscribers": 2,
+    "stats": {
+      "measure-public": {
+        "sent": 50,
+        "expected": 300,
+        "acks": 50,
+        "delivered": 300,
+        "cross": 150,
+        "p50": 2.76,
+        "p95": 4.44,
+        "p99": 5.71
+      },
+      "measure-dm": {
+        "sent": 50,
+        "expected": 100,
+        "acks": 50,
+        "delivered": 100,
+        "cross": 50,
+        "p50": 2.71,
+        "p95": 2.88,
+        "p99": 4.27
+      },
+      "measure-group": {
+        "sent": 50,
+        "expected": 200,
+        "acks": 50,
+        "delivered": 200,
+        "cross": 100,
+        "p50": 3.27,
+        "p95": 3.86,
+        "p99": 4.67
+      }
+    }
+  },
+  "next-3": {
+    "subscribers": 2,
+    "stats": {
+      "measure-public": {
+        "sent": 50,
+        "expected": 300,
+        "acks": 50,
+        "delivered": 300,
+        "cross": 150,
+        "p50": 3.11,
+        "p95": 4.47,
+        "p99": 5.07
+      },
+      "measure-dm": {
+        "sent": 50,
+        "expected": 100,
+        "acks": 50,
+        "delivered": 100,
+        "cross": 50,
+        "p50": 2.68,
+        "p95": 2.85,
+        "p99": 2.98
+      },
+      "measure-group": {
+        "sent": 50,
+        "expected": 200,
+        "acks": 50,
+        "delivered": 200,
+        "cross": 100,
+        "p50": 3.07,
+        "p95": 3.69,
+        "p99": 4.74
+      }
+    }
+  },
+  "next-loss": {
+    "subscribers": 2,
+    "stats": {
+      "disconnected-public": {
+        "sent": 6,
+        "expected": 36,
+        "acks": 6,
+        "delivered": 36,
+        "cross": 18,
+        "p50": 28.86,
+        "p95": 62.35,
+        "p99": 62.35
+      },
+      "disconnected-dm": {
+        "sent": 6,
+        "expected": 12,
+        "acks": 6,
+        "delivered": 12,
+        "cross": 6,
+        "p50": 23.85,
+        "p95": 60.29,
+        "p99": 60.29
+      },
+      "disconnected-group": {
+        "sent": 6,
+        "expected": 24,
+        "acks": 6,
+        "delivered": 24,
+        "cross": 12,
+        "p50": 21.22,
+        "p95": 45.96,
+        "p99": 45.96
+      },
+      "restored-public": {
+        "sent": 6,
+        "expected": 36,
+        "acks": 6,
+        "delivered": 36,
+        "cross": 18,
+        "p50": 3.26,
+        "p95": 4.37,
+        "p99": 4.37
+      },
+      "restored-dm": {
+        "sent": 6,
+        "expected": 12,
+        "acks": 6,
+        "delivered": 12,
+        "cross": 6,
+        "p50": 2.64,
+        "p95": 2.81,
+        "p99": 2.81
+      },
+      "restored-group": {
+        "sent": 6,
+        "expected": 24,
+        "acks": 6,
+        "delivered": 24,
+        "cross": 12,
+        "p50": 3.25,
+        "p95": 3.67,
+        "p99": 3.67
+      }
+    }
+  }
+}

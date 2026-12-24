@@ -115,7 +115,13 @@ std::string ChatRoom::get_timestamp() {
     return ss.str();
 }
 
-void ChatRoom::sync(const Send& send) {
+void ChatRoom::on_notice(bool broadcast, bool mail, const Send& send) {
+    if (clients_.empty()) return;
+    if (broadcast) sync_public(send);
+    if (mail) sync_mail(send,true);
+}
+
+void ChatRoom::sync_public(const Send& send) {
     if (clients_.empty()) return;
     const auto end = redis_.sequence();
     auto from = end;
@@ -131,7 +137,14 @@ void ChatRoom::sync(const Send& send) {
             c.queued = id;
         }
     }
-    sync_mail(send);
+}
+
+// Only timed passes run maintenance. Busy rooms must not renew every lease
+// or refresh the directory once per notification.
+void ChatRoom::sync(const Send& send) {
+    if (clients_.empty()) return;
+    sync_public(send);
+    sync_mail(send,false);
     if (tick_ % 100 == 0) {
         for (const auto& [fd,c] : clients_)
             if (!redis_.renew(c.name, c.lease)) send(fd, expired);
@@ -205,8 +218,8 @@ void ChatRoom::route(int fd, const std::string& raw, const Send& send) {
     else reject(reply);
 }
 
-void ChatRoom::sync_mail(const Send& send) {
-    if(tick_%5==0 || drain_) {
+void ChatRoom::sync_mail(const Send& send, bool notified) {
+    if(!notified && (tick_%5==0 || directory_.empty())) {
         auto entries=redis_.directory();
         if(entries!=directory_) {
             directory_=entries;
@@ -216,7 +229,7 @@ void ChatRoom::sync_mail(const Send& send) {
         }
     }
     const auto wake=redis_.wake(node_);
-    if(!drain_ && wake==wake_ && tick_%20!=0) return;
+    if(!notified && !drain_ && wake==wake_ && tick_%20!=0) return;
     wake_=wake;
     drain_=false;
     auto batch=json::array();

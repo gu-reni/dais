@@ -14,7 +14,9 @@ public:
     void received(int fd, long long seq, const Send& send);
     void handle_disconnect(int fd, const Send& send);
     void history(int fd, long long before, const Send& send);
+    const std::string& node() const { return node_; }
     void sync(const Send& send);
+    void on_notice(bool broadcast, bool mail, const Send& send);
     void route(int fd, const std::string& raw, const Send& send);
     void reset() { clients_.clear(); members_.clear(); directory_.clear(); }
 
@@ -32,7 +34,8 @@ private:
     std::string node_;
     std::unordered_map<int, Client> clients_;
     std::unordered_set<std::string> members_;
-    void sync_mail(const Send& send);
+    void sync_public(const Send& send);
+    void sync_mail(const Send& send, bool notified);
     std::vector<std::string> directory_;
     long long wake_ = 0;
     bool drain_ = false;
